@@ -1,6 +1,6 @@
 // node test.js — 규칙 엔진·탐색기 검증
 'use strict';
-const E = require('./engine.js');
+const E = require('../engine.js');
 const { LEADER: L, WHALE: W, DOLPHIN: D, TURTLE: T, GOLD: G } = E;
 const O = 8; // 상대 표시
 let pass = 0, fail = 0;

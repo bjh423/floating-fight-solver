@@ -1,10 +1,10 @@
 // 화면 인식 모듈 테스트 (node test-recognize.js)
-//  1) 실제 게임 스크린샷(samples/, 정답은 samples/labels.json) — Python Pillow가 있으면 검사
+//  1) 실제 게임 스크린샷(dev/samples/, 정답은 dev/samples/labels.json) — Python Pillow가 있으면 검사
 //  2) 실제 화면 규칙(원근 발판 + 이동 방향 표시 + 모자 색)을 따라 그린 합성 화면
 'use strict';
 const path = require('path');
-const R = require('./recognize.js');
-const E = require('./engine.js');
+const R = require('../recognize.js');
+const E = require('../engine.js');
 const { loadImage } = require('./samples/load-image.js');
 
 let pass = 0, fail = 0;

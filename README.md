@@ -1,10 +1,17 @@
 # 둥실둥실 파이트 승리 수 탐색기
 
-**바로 쓰기: https://bjh423.github.io/floating-fight-solver/** (설치·가입 없음)
+## 👉 처음 쓰는 분은 여기만 보세요
 
-📄 **사용 안내(PDF, 2쪽): [사용방법.pdf](사용방법.pdf)**
+| 방법 | 받을 것 |
+|---|---|
+| **① 웹에서 바로 쓰기 (추천)** | 받을 것 없음 → **https://bjh423.github.io/floating-fight-solver/** |
+| **② 내 컴퓨터에 받아서 쓰기** | **[floating-fight-solver.zip](https://github.com/bjh423/floating-fight-solver/releases/latest/download/floating-fight-solver.zip)** 하나만 받기 → 압축 풀고 `index.html` 더블클릭 |
+| 사용 안내 | 📄 **[사용방법.pdf](사용방법.pdf)** (2쪽, zip 안에도 들어 있음) |
 
-또는 `index.html`·`engine.js`·`recognize.js`를 받아 `index.html`을 브라우저로 열어도 된다 (오프라인 동작).
+> 저장소의 **Code → Download ZIP**은 개발용 파일(`dev/`)까지 들어 있어 헷갈리니, ②의 zip을 받으세요.
+> zip 안에는 `index.html`·`engine.js`·`recognize.js`·`사용방법.pdf`·`먼저_읽어주세요.txt`만 들어 있습니다.
+
+---
 
 ## 1. 규칙 모델 (스크린샷 기준)
 
@@ -62,9 +69,12 @@
 index.html   보드 편집 / 대국 진행 / 분석 결과 표시 (UI)
 engine.js    규칙 엔진 + 탐색기 (브라우저·Node 공용)
 recognize.js 게임 화면 인식 (원근 보정 + 발판 이동 표시·모자 색 + 학습 예시 k-NN, 브라우저·Node 공용)
-test.js      규칙·탐색 검증 테스트 (node test.js) — 독립 참조 구현과 교차 검증
-test-recognize.js  화면 인식 테스트 (node test-recognize.js) — 실제 스크린샷(samples/) + 합성 화면으로 검증
-samples/     실제 게임 스크린샷과 정답(labels.json). 이미지 읽기에 Python Pillow 사용
+사용방법.pdf 사용자 안내
+dev/         ── 여기부터 개발용 (일반 사용자는 필요 없음) ──
+  test.js            규칙·탐색 검증 테스트 (node dev/test.js) — 독립 참조 구현과 교차 검증
+  test-recognize.js  화면 인식 테스트 (node dev/test-recognize.js) — 실제 스크린샷(dev/samples/) + 합성 화면으로 검증
+  samples/           실제 게임 스크린샷과 정답(labels.json). 이미지 읽기에 Python Pillow 사용
+  build-zip.py       사용자 배포용 zip 만들기 (python dev/build-zip.py → dist/floating-fight-solver.zip)
 ```
 
 ### engine.js

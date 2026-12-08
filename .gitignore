@@ -1,0 +1,8 @@
+# 게임 스크린샷(저작물)은 공개 저장소에 올리지 않는다 — 테스트는 이미지가 없으면 그 항목만 건너뜀
+samples/*.webp
+samples/*.png
+samples/*.jpg
+# 작업 도구 상태
+.omc/
+.claude/
+node_modules/

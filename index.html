@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>둥실둥실 파이트 승리 수 탐색기</title>
+<style>
+  :root {
+    --bg: #eaf6fb; --panel: #ffffff; --ink: #1d2b36; --muted: #5d6f7c; --line: #cfe2ec;
+    --me: #2f6fe0; --me-soft: #dce8ff; --op: #f07a1a; --op-soft: #ffe6d1;
+    --good: #18a058; --bad: #d23c3c; --hl: #ffd43b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Pretendard", "Malgun Gothic", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 14px 20px; background: linear-gradient(90deg, #3aa0d8, #6fc6e8); color: #fff; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; font-size: 13px; opacity: .9; }
+  main { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(320px, 420px); gap: 16px; padding: 16px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .panel h2 { font-size: 15px; margin: 0 0 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  button, select, input { font: inherit; font-size: 14px; }
+  button { border: 1px solid var(--line); background: #f5fafd; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { background: #e6f2f9; }
+  button.primary { background: var(--me); color: #fff; border-color: var(--me); font-weight: 600; }
+  button.primary:hover { filter: brightness(1.08); }
+  button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  button:disabled { opacity: .5; cursor: default; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; }
+
+  .boardwrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .hand { display: flex; gap: 6px; align-items: center; min-height: 52px; padding: 6px 10px; border-radius: 10px; width: 100%; justify-content: center; flex-wrap: wrap; }
+  .hand.me { background: var(--me-soft); } .hand.op { background: var(--op-soft); }
+  .hand .label { font-size: 13px; font-weight: 600; margin-right: 6px; }
+  .hitem { display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 2px solid transparent; border-radius: 8px; padding: 2px 6px; font-size: 13px; }
+  .hitem .em { font-size: 22px; }
+  .hitem.click { cursor: pointer; }
+  .hitem.sel { border-color: var(--hl); box-shadow: 0 0 0 2px var(--hl); }
+  .hitem.best { border-color: var(--good); }
+  .hitem.zero { opacity: .35; }
+  .hitem button { padding: 0 6px; font-size: 12px; }
+
+  .grid { display: grid; gap: 6px; }
+  .colhdr, .rowhdr { font-size: 12px; color: var(--muted); display: flex; align-items: center; justify-content: center; }
+  .cell { width: 78px; height: 78px; border-radius: 10px; background: #fff; border: 2px solid var(--line); position: relative;
+          display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; }
+  .cell.goal-me { background: repeating-linear-gradient(45deg, #fff, #fff 8px, #eef4ff 8px, #eef4ff 16px); }
+  .cell.goal-op { background: repeating-linear-gradient(45deg, #fff, #fff 8px, #fff3e8 8px, #fff3e8 16px); }
+  .cell.p0 { border-color: var(--me); box-shadow: inset 0 0 0 3px var(--me-soft); }
+  .cell.p1 { border-color: var(--op); box-shadow: inset 0 0 0 3px var(--op-soft); }
+  .cell .em { font-size: 36px; line-height: 1; }
+  .cell .tag { position: absolute; bottom: 3px; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--muted); }
+  .cell .dir { position: absolute; top: 3px; font-size: 11px; font-weight: 700; }
+  .cell.p0 .dir { right: 5px; color: var(--me); } .cell.p1 .dir { left: 5px; color: var(--op); }
+  .cell.sel { outline: 4px solid var(--hl); }
+  .cell { touch-action: none; }
+  .cell.drag-src { opacity: .35; }
+  .cell.drop-over { outline: 4px solid #3aa0d8; }
+  .ghost { position: fixed; z-index: 1000; pointer-events: none; font-size: 44px; transform: translate(-50%, -50%) scale(1.15);
+           filter: drop-shadow(0 6px 8px rgba(0,0,0,.3)); }
+  body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; }
+  .cell.target::after { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: rgba(24,160,88,.55); }
+  .cell.best-from { outline: 4px dashed var(--good); }
+  .cell.best-to { outline: 4px solid var(--good); background: #e5f7ec; }
+  .flip { display: inline-block; transform: scaleX(-1); }
+  /* 돌고래(🐬)는 파란 이모지라 색 필터로 분홍색으로 바꾼다 (게임 속 돌고래 모자 색) */
+  .pc3 { display: inline-block; filter: hue-rotate(115deg) saturate(1.6) brightness(1.08); }
+
+  .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+  .pcard { border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: #fafdff; display: flex; flex-direction: column; gap: 6px; }
+  .mini { display: grid; gap: 2px; justify-content: center; cursor: pointer; padding: 4px; border-radius: 8px; background: #eef5f9; }
+  .mini:hover { outline: 2px solid #3aa0d8; }
+  .mini .mc { width: 22px; height: 22px; border-radius: 4px; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; line-height: 1; }
+  .mini .mc.m0 { background: var(--me-soft); box-shadow: inset 0 0 0 1.5px var(--me); }
+  .mini .mc.m1 { background: var(--op-soft); box-shadow: inset 0 0 0 1.5px var(--op); }
+  .mini .mc span { display: inline-block; }
+  .mini.empty { cursor: default; min-height: 80px; align-content: center; color: var(--muted); font-size: 12px; border: 2px dashed var(--line); background: transparent; }
+  .mini.empty:hover { outline: none; }
+  .phand { font-size: 12px; min-height: 16px; text-align: center; }
+  .pbtns { display: flex; gap: 4px; }
+  .pbtns button { flex: 1; padding: 4px 0; font-size: 12px; white-space: nowrap; }
+  .pbtns .pdel { flex: 0 0 auto; padding: 4px 7px; color: var(--muted); }
+  .pbtns .pdel.warn { background: #fde6e6; border-color: #d23c3c; color: #8f1f1f; }
+  .pbtns button.warn { background: #fde6e6; border-color: #d23c3c; color: #8f1f1f; }
+  .pbtns button.ok { background: #e3f6ea; border-color: #18a058; color: #106b3a; }
+  .palette { display: grid; grid-template-columns: repeat(6, auto); gap: 6px; align-items: center; }
+  .palette .who { font-size: 13px; font-weight: 600; }
+  .palette button { padding: 4px 8px; font-size: 20px; }
+  .palette button.on { background: var(--hl); color: var(--ink); border-color: #c9a000; }
+
+  .status { font-size: 14px; padding: 8px 10px; border-radius: 8px; background: #f2f7fa; margin-bottom: 10px; }
+  .status.turn0 { border-left: 5px solid var(--me); } .status.turn1 { border-left: 5px solid var(--op); }
+  .status.over { background: #fff4d6; font-weight: 700; }
+  .result { font-size: 14px; }
+  .result .best { font-size: 18px; font-weight: 700; margin: 6px 0; }
+  .result .verdict { padding: 8px 10px; border-radius: 8px; margin: 6px 0; }
+  .verdict.win { background: #e3f6ea; color: #106b3a; } .verdict.loss { background: #fde6e6; color: #8f1f1f; } .verdict.eval { background: #eef3f7; }
+  .meta { font-size: 12px; color: var(--muted); }
+  ol.pv { margin: 6px 0; padding-left: 22px; font-size: 13px; }
+  ol.pv li.m0 { color: var(--me); } ol.pv li.m1 { color: var(--op); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+  td.sc { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  tr.w td.sc { color: var(--good); font-weight: 700; } tr.l td.sc { color: var(--bad); }
+  details summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .legend { font-size: 12px; color: var(--muted); line-height: 1.6; }
+  /* 방금 둔 수 표시 */
+  .cell.last-from { outline: 3px dashed #8b5cf6; outline-offset: -3px; }
+  .cell.last-to { box-shadow: 0 0 0 4px #8b5cf6, 0 0 14px 4px rgba(139,92,246,.55); }
+  .cell.last-to.auto { animation: pulse 1.2s ease-in-out 3; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px #8b5cf6, 0 0 22px 8px rgba(139,92,246,.7); } }
+  .cell .lm { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); background: #8b5cf6; color: #fff; font-size: 10px;
+              padding: 1px 6px; border-radius: 8px; white-space: nowrap; z-index: 2; }
+  .cell .ghostfrom { opacity: .28; font-size: 30px; }
+  .lastmove { font-size: 13px; padding: 6px 10px; border-radius: 8px; background: #f1ebff; color: #4c2a9e; margin-bottom: 10px; }
+  /* 인식이 애매한 칸 */
+  .cell.unsure::before { content: "?"; position: absolute; top: 2px; left: 4px; font-size: 13px; font-weight: 800; color: #fff; background: #e0a100;
+                         width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+  .cell.unsure { border-style: dashed; border-color: #e0a100; }
+  .locknote { font-size: 12px; color: #9a5b00; background: #fff4e0; border-radius: 6px; padding: 4px 8px; }
+  /* 프리셋 크기 탭 */
+  .tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--line); margin-bottom: 10px; }
+  .tabs button { border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; background: #f2f7fa; padding: 5px 12px; margin-bottom: -2px; font-size: 13px; }
+  .tabs button.on { background: #fff; border-color: var(--line); border-bottom: 2px solid #fff; font-weight: 700; color: var(--me); }
+  .tabs button .cnt { font-size: 11px; color: var(--muted); font-weight: 400; }
+  /* 화면 인식 */
+  .dropdown { position: relative; display: inline-block; }
+  .dropdown .caret { font-size: 11px; margin-left: 2px; }
+  .dropdown .badge { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ffb400; margin-left: 4px; vertical-align: middle; }
+  .dropdown .menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 210px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.15); padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+  .dropdown .menu[hidden] { display: none; }
+  .dropdown .menu button { text-align: left; width: 100%; }
+  .dropdown .menu .menu-hint { padding: 4px 6px 2px; font-size: 12px; }
+  .recog-msg { font-size: 13px; padding: 6px 10px; border-radius: 8px; margin-bottom: 10px; }
+  .recog-msg.ok { background: #e3f6ea; color: #106b3a; } .recog-msg.warn { background: #fff4d6; color: #7a5200; } .recog-msg.err { background: #fde6e6; color: #8f1f1f; }
+  .modal { position: fixed; inset: 0; background: rgba(10,25,35,.55); z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .modal .box { background: #fff; border-radius: 12px; padding: 14px; max-width: min(960px, 96vw); max-height: 94vh; overflow: auto; }
+  .modal h3 { margin: 0 0 8px; font-size: 16px; }
+  .cvwrap { position: relative; display: inline-block; user-select: none; touch-action: none; cursor: crosshair; }
+  .cvwrap canvas { display: block; max-width: 100%; }
+  .dropzone.over { outline: 4px dashed #3aa0d8; outline-offset: -4px; }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid #fff; border-top-color: transparent; border-radius: 50%; animation: s 0.8s linear infinite; vertical-align: -1px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🌊 둥실둥실 파이트 — 승리 수 탐색기</h1>
+  <p>현재 판을 입력하면 이기는 수(강제 승리 수순)를 찾아 줍니다. 규칙은 동물장기와 같은 구조 · 파랑 = 나(→ 오른쪽 끝 열이 목표) · 주황 = 상대(← 왼쪽 끝 열이 목표)</p>
+</header>
+<main>
+  <section class="panel">
+    <div class="row">
+      <span class="seg" id="modeSeg">
+        <button data-mode="edit">✏️ 판 편집</button>
+        <button data-mode="play">🎮 대국 진행</button>
+      </span>
+      <label>판 크기
+        <select id="size">
+          <option value="3x4">3행 × 4열</option>
+          <option value="4x4">4행 × 4열</option>
+        </select>
+      </label>
+      <button id="btnClear">판 비우기</button>
+      <button id="btnUndo">↶ 되돌리기</button>
+    </div>
+    <div class="row">
+      <div class="dropdown" id="recogMenuWrap">
+        <button class="primary" id="btnRecogMenu" aria-haspopup="true" aria-expanded="false" title="게임 화면을 읽어 판을 자동으로 맞춥니다">📷 화면 인식 <span class="caret">▾</span></button>
+        <div class="menu" id="recogMenu" role="menu" hidden>
+          <button id="btnRecog" role="menuitem" title="게임 화면(창)을 캡처해서 판을 자동으로 읽습니다">📷 화면 캡처로 인식</button>
+          <button id="btnRecogFile" role="menuitem" title="스크린샷 파일로 인식">🖼️ 이미지 파일로 인식</button>
+          <button id="btnRecogAdjust" role="menuitem" title="판 영역 다시 지정 / 인식 결과 확인" disabled>🔧 인식 영역 조정</button>
+          <button id="btnLearn" role="menuitem" title="지금 판(고친 결과)을 정답으로 기억해서 다음 인식을 더 정확하게" disabled>🧠 이 판으로 학습</button>
+          <div class="meta menu-hint">스크린샷을 <b>Ctrl+V</b>로 붙여넣거나 끌어다 놓아도 됩니다.</div>
+        </div>
+      </div>
+      <input type="file" id="recogFile" accept="image/*" hidden>
+    </div>
+    <div id="recogMsg"></div>
+    <div id="lastMove"></div>
+    <div class="row" id="editTools">
+      <div class="palette" id="palette"></div>
+      <div class="meta" style="width:100%">단축키: <b>1~5</b> 내 리더·고래·돌고래·거북이·금거북이 / <b>Q W E R T</b> 상대 같은 순서 / <b>X</b> 지우개 · 칸 <b>우클릭</b> = 지우기</div>
+    </div>
+    <div class="row">
+      <span class="meta" id="modeHint"></span>
+    </div>
+    <div class="status" id="status"></div>
+    <div class="boardwrap">
+      <div class="hand op" id="hand1"></div>
+      <div class="grid" id="board"></div>
+      <div class="hand me" id="hand0"></div>
+    </div>
+    <p class="legend">
+      👑 리더(8방향) · 🐋 고래(대각선 4방향) · <span class="pc3">🐬</span> 돌고래(상하좌우) · 🐢 거북이(앞 1칸) · 🌟 금거북이(대각선 뒤 제외 6방향)<br>
+      칸 오른쪽/왼쪽 위 화살표는 그 말의 “앞” 방향. 줄무늬 열은 각자의 목표 열(TRY 칸).
+    </p>
+  </section>
+
+  <div class="side">
+  <section class="panel">
+    <h2>🔍 분석</h2>
+    <div class="row">
+      <label>생각 시간 <input type="number" id="secs" value="3" min="0.2" max="120" step="0.5" style="width:70px">초</label>
+      <label title="모든 후보 수를 정확히 평가합니다(느리지만 '이기는 수 전부'를 볼 수 있음)"><input type="checkbox" id="allExact"> 모든 수 정확 평가</label>
+    </div>
+    <div class="row">
+      <button class="primary" id="btnThink">최선의 수 계산</button>
+      <button id="btnStop" disabled>중지</button>
+      <button id="btnPlayBest" disabled>이 수 두기</button>
+      <button id="btnAuto" title="계산 → 추천 수 두기를 한 번에">계산 후 바로 두기</button>
+    </div>
+    <div class="row" id="lockNote" style="display:none"><span class="locknote">🔒 상대(봇) 차례라 계산이 잠겨 있어요 — 봇이 둔 수를 판에 입력하면 다시 풀립니다.</span></div>
+    <div class="result" id="result"><p class="meta">판을 맞춰 놓고 “최선의 수 계산”을 누르세요.</p></div>
+  </section>
+
+  <section class="panel">
+    <h2>📁 프리셋 <span class="meta" style="font-weight:400">— 자주 나오는 시작 배치를 저장해 두고 한 번에 불러오기</span></h2>
+    <div class="tabs" id="presetTabs"></div>
+    <div class="presets" id="presets"></div>
+    <div class="row" style="margin-top:10px;margin-bottom:0">
+      <button id="btnAddPreset">＋ 프리셋 칸 추가</button>
+      <span class="meta">판 그림이나 “불러오기”를 누르면 바로 🎮 대국 진행으로 넘어갑니다.</span>
+    </div>
+  </section>
+  </div>
+</main>
+
+<script src="engine.js"></script>
+<script src="recognize.js?v=5"></script>
+<script>
+'use strict';
+const E = window.FloatEngine;
+const EM = { 1: '👑', 2: '🐋', 3: '🐬', 4: '🐢', 5: '🌟' };
+const SHORT = { 1: '리더', 2: '고래', 3: '돌고래', 4: '거북이', 5: '금거북이' };
+
+const SAVE_KEY = 'floating-fight-solver.board';
+const state = {
+  mode: 'edit',
+  pos: loadSaved() || E.emptyPosition(3, 4),
+  history: [],          // [{pos, key:[lo,hi]}] 현재 국면 이전 국면들
+  brush: E.LEADER,      // 편집 팔레트: 값(종류|소유자<<3) 또는 0(지우개)
+  sel: null,            // 대국 모드 선택 {from} | {drop}
+  result: null,
+  worker: null, thinking: false, autoPlay: false,
+  lastMove: null,       // { m, side, auto, text, N } 방금 둔 수 (판에 보라색으로 표시)
+  unsure: new Set(),    // 화면 인식이 애매했던 칸 (고치면 사라짐)
+};
+
+// ---------- Web Worker (UI가 멈추지 않도록) ----------
+function makeWorker() {
+  const src = `const E = (${window.FloatEngineFactory.toString()})();
+    onmessage = (e) => { const { pos, opts } = e.data; postMessage(E.think(pos, opts)); };`;
+  try { return new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); }
+  catch (err) { return null; } // 워커를 못 쓰는 환경이면 메인 스레드에서 계산
+}
+
+// ---------- 렌더링 ----------
+const $ = (id) => document.getElementById(id);
+
+function renderPalette() {
+  const pal = $('palette');
+  pal.innerHTML = '';
+  for (const o of [0, 1]) {
+    const who = document.createElement('span');
+    who.className = 'who';
+    who.textContent = o === 0 ? '🔵 나' : '🟠 상대';
+    pal.appendChild(who);
+    for (const t of [1, 2, 3, 4, 5]) {
+      const b = document.createElement('button');
+      const v = t | (o << 3);
+      b.innerHTML = `<span class="pc${t} ${o === 1 ? 'flip' : ''}">${EM[t]}</span>`;
+      b.title = (o === 0 ? '나: ' : '상대: ') + SHORT[t];
+      b.className = state.brush === v ? 'on' : '';
+      b.onclick = () => { state.brush = v; renderPalette(); };
+      pal.appendChild(b);
+    }
+  }
+  const er = document.createElement('button');
+  er.textContent = '🧽 지우개';
+  er.style.fontSize = '14px';
+  er.className = state.brush === 0 ? 'on' : '';
+  er.onclick = () => { state.brush = 0; renderPalette(); };
+  pal.appendChild(er);
+}
+
+function bestHighlight() {
+  const r = state.result;
+  if (!r || r.error || r.best < 0 || r.forKey !== keyStr(state.pos)) return null;
+  const N = state.pos.rows * state.pos.cols, from = r.best >> 5, to = r.best & 31;
+  return from >= N ? { drop: from - N, to, side: state.pos.turn } : { from, to };
+}
+
+// 방금 둔 수: 지금 국면이 그 수를 둔 직후일 때만 표시
+function lastMoveInfo() {
+  const lm = state.lastMove;
+  if (!lm || state.mode !== 'play' || lm.afterKey !== keyStr(state.pos)) return null;
+  const from = lm.m >> 5, to = lm.m & 31;
+  return from >= lm.N ? { drop: true, to, side: lm.side, auto: lm.auto, piece: 0 } : { from, to, side: lm.side, auto: lm.auto, piece: lm.piece };
+}
+
+function legalTargets() {
+  if (state.mode !== 'play' || !state.sel) return new Set();
+  const N = state.pos.rows * state.pos.cols;
+  const src = state.sel.from !== undefined ? state.sel.from : N + state.sel.drop;
+  return new Set(E.legalMoves(state.pos).filter((m) => (m >> 5) === src).map((m) => m & 31));
+}
+
+function renderBoard() {
+  const p = state.pos, g = E.geometry(p.rows, p.cols), grid = $('board');
+  grid.style.gridTemplateColumns = `20px repeat(${p.cols}, 78px)`;
+  grid.innerHTML = '';
+  grid.appendChild(document.createElement('div'));
+  for (let c = 0; c < p.cols; c++) {
+    const h = document.createElement('div'); h.className = 'colhdr';
+    h.textContent = 'ABCDE'[c] + (c === p.cols - 1 ? ' 🔵⚑' : c === 0 ? ' 🟠⚑' : '');
+    grid.appendChild(h);
+  }
+  const hl = bestHighlight(), targets = legalTargets();
+  const lm = lastMoveInfo();
+  for (let r = 0; r < p.rows; r++) {
+    const rh = document.createElement('div'); rh.className = 'rowhdr'; rh.textContent = r + 1; grid.appendChild(rh);
+    for (let c = 0; c < p.cols; c++) {
+      const sq = r * p.cols + c, v = p.board[sq];
+      const d = document.createElement('div');
+      const cls = ['cell'];
+      if (c === g.goal(0)) cls.push('goal-me');
+      if (c === g.goal(1)) cls.push('goal-op');
+      if (v) cls.push('p' + E.owner(v));
+      if (state.sel && state.sel.from === sq) cls.push('sel');
+      if (targets.has(sq)) cls.push('target');
+      if (hl && hl.from === sq) cls.push('best-from');
+      if (hl && hl.to === sq) cls.push('best-to');
+      if (lm && lm.from === sq) cls.push('last-from');
+      if (lm && lm.to === sq) cls.push('last-to', ...(lm.auto ? ['auto'] : []));
+      if (state.mode === 'edit' && state.unsure.has(sq)) cls.push('unsure');
+      d.className = cls.join(' ');
+      if (v) {
+        const o = E.owner(v), t = E.kind(v);
+        d.innerHTML = `<span class="em pc${t} ${o === 1 ? 'flip' : ''}">${EM[t]}</span>` +
+          `<span class="dir">${o === 0 ? '→' : '←'}</span><span class="tag">${SHORT[t]}</span>`;
+      } else if (lm && lm.from === sq && lm.piece) {
+        // 말이 떠난 자리에 흐릿한 잔상
+        d.innerHTML = `<span class="ghostfrom pc${E.kind(lm.piece)} ${E.owner(lm.piece) === 1 ? 'flip' : ''}">${EM[E.kind(lm.piece)]}</span>`;
+      }
+      if (lm && lm.to === sq) d.insertAdjacentHTML('beforeend', `<span class="lm">${lm.auto ? '🤖 추천 수' : lm.side === 0 ? '방금 둔 수' : '봇의 수'}${lm.drop ? ' (배치)' : ''}</span>`);
+      if (state.mode === 'edit' && state.unsure.has(sq)) d.title = '화면 인식이 확실하지 않은 칸 — 맞는지 확인해 주세요';
+      d.dataset.sq = sq;
+      if (v) d.style.cursor = 'grab';
+      d.onclick = () => onCell(sq);
+      d.onpointerdown = (e) => startDrag(e, sq);
+      d.oncontextmenu = (e) => { if (state.mode !== 'edit') return; e.preventDefault(); eraseCell(sq); };
+      grid.appendChild(d);
+    }
+  }
+}
+
+function renderHands() {
+  const p = state.pos, hl = bestHighlight();
+  for (const o of [0, 1]) {
+    const el = $('hand' + o);
+    el.innerHTML = `<span class="label">${o === 0 ? '🔵 내 동료' : '🟠 상대 동료'}</span>`;
+    E.HAND_TYPES.forEach((t, h) => {
+      const n = p.hand[o][h];
+      const it = document.createElement('span');
+      const cls = ['hitem'];
+      if (!n) cls.push('zero');
+      if (state.mode === 'play' && p.turn === o && n) cls.push('click');
+      if (state.sel && state.sel.drop === h && p.turn === o) cls.push('sel');
+      if (hl && hl.drop === h && hl.side === o) cls.push('best');
+      it.className = cls.join(' ');
+      it.innerHTML = `<span class="em pc${t} ${o === 1 ? 'flip' : ''}">${EM[t]}</span>×${n}`;
+      if (state.mode === 'edit') {
+        const minus = document.createElement('button'); minus.textContent = '−';
+        minus.onclick = (e) => { e.stopPropagation(); editHand(o, h, -1); };
+        const plus = document.createElement('button'); plus.textContent = '+';
+        plus.onclick = (e) => { e.stopPropagation(); editHand(o, h, +1); };
+        it.append(minus, plus);
+      } else {
+        it.onclick = () => onHand(o, h);
+      }
+      el.appendChild(it);
+    });
+  }
+}
+
+function renderStatus() {
+  const p = state.pos, el = $('status');
+  const errs = E.validate(p);
+  let txt, cls = 'status turn' + p.turn;
+  if (errs.length) { txt = '⚠️ ' + errs.join(' '); }
+  else {
+    const st = E.gameStatus(p, state.history.map((h) => h.key));
+    if (st.over) { txt = '🏁 ' + st.text; cls += ' over'; }
+    else {
+      txt = (p.turn === 0 ? '🔵 나' : '🟠 상대') + '의 차례';
+      if (st.text) txt += ' — ' + st.text;
+      if (st.repeat >= 2) txt += ` (같은 상황 ${st.repeat}회째: 한 번 더 나오면 무승부)`;
+    }
+  }
+  el.className = cls;
+  el.textContent = txt;
+  document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));
+  $('editTools').style.display = state.mode === 'edit' ? '' : 'none';
+  $('modeHint').textContent = state.mode === 'edit'
+    ? '팔레트에서 말을 고르고 칸 클릭으로 배치 · 판 위 말은 드래그로 옮기기(놓인 칸의 말과 자리 바꿈) · 같은 말 다시 클릭/우클릭 = 삭제'
+    : '내 수: 말을 끌어다 놓거나(드래그) 클릭 → 초록 점 칸 · 봇이 둔 수도 같은 방법으로 입력 · 동료 클릭 → 빈 칸 클릭으로 배치';
+  $('btnUndo').disabled = state.history.length === 0;
+  const sz = p.rows + 'x' + p.cols;
+  if (![...$('size').options].some((o) => o.value === sz)) $('size').add(new Option(`${p.rows}행 × ${p.cols}열`, sz));
+  $('size').value = sz;
+  const lm = lastMoveInfo();
+  $('lastMove').innerHTML = lm
+    ? `<div class="lastmove">${lm.auto ? '🤖 추천 수를 두었습니다' : lm.side === 0 ? '🔵 방금 둔 수' : '🟠 봇이 둔 수'}: <b>${state.lastMove.text}</b>` +
+      (lm.auto && p.turn === 1 ? ' — 이제 봇이 둔 수를 판에 입력하세요.' : '') + '</div>'
+    : '';
+}
+
+function scoreLabel(s) {
+  if (s > E.MATE_BOUND) return `승리 (${E.WIN - s}수 째)`;
+  if (s < -E.MATE_BOUND) return `패배 (${E.WIN + s}수 째)`;
+  return (s > 0 ? '+' : '') + s;
+}
+
+function renderResult() {
+  const el = $('result'), r = state.result;
+  const locked = opponentTurn();
+  $('btnThink').disabled = state.thinking || locked;
+  $('btnAuto').disabled = state.thinking || locked;
+  $('btnStop').disabled = !state.thinking;
+  $('lockNote').style.display = locked ? '' : 'none';
+  if (state.thinking) {
+    el.innerHTML = '<p><span class="spin" style="border-color:#3aa0d8;border-top-color:transparent"></span> 계산 중… (생각 시간이 끝나면 결과가 나옵니다)</p>';
+    $('btnPlayBest').disabled = true;
+    return;
+  }
+  if (!r) { el.innerHTML = '<p class="meta">판을 맞춰 놓고 “최선의 수 계산”을 누르세요.</p>'; $('btnPlayBest').disabled = true; return; }
+  if (r.error) { el.innerHTML = `<p class="verdict loss">${r.error}</p>`; $('btnPlayBest').disabled = true; return; }
+  const p = r.pos, valid = r.forKey === keyStr(state.pos);
+  $('btnPlayBest').disabled = !valid || r.best < 0 || locked;
+  const vcls = r.score > E.MATE_BOUND ? 'win' : r.score < -E.MATE_BOUND ? 'loss' : 'eval';
+  const who = p.turn === 0 ? '🔵 나' : '🟠 상대';
+  const pvt = E.pvText(p, r.pv);
+  let html = '';
+  const lmNow = lastMoveInfo();
+  if (!valid && lmNow && lmNow.auto && state.lastMove.beforeKey === r.forKey) html += '<p class="meta">✅ 아래 추천 수를 판에 두었습니다. 봇의 수를 입력한 뒤 다시 계산하세요.</p>';
+  else if (!valid) html += '<p class="meta">⚠️ 판이 바뀌어서 아래 결과는 이전 국면 기준입니다.</p>';
+  html += `<div class="meta">${who}의 추천 수</div>`;
+  html += `<div class="best">${r.best >= 0 ? E.moveText(p, r.best) : '둘 수 있는 수 없음'}</div>`;
+  html += `<div class="verdict ${vcls}">${r.verdict}</div>`;
+  html += `<div class="meta">탐색 깊이 ${r.depth}수 · ${r.nodes.toLocaleString()} 노드 · ${(r.timeMs / 1000).toFixed(1)}초${r.partial ? ' · (마지막 깊이 일부 반영)' : ''}</div>`;
+  if (pvt.length > 1) {
+    html += '<details open><summary>예상 수순 (양쪽 최선)</summary><ol class="pv">';
+    pvt.forEach((t, i) => { const side = (p.turn + i) % 2; html += `<li class="m${side}">${side === 0 ? '🔵' : '🟠'} ${t}</li>`; });
+    html += '</ol></details>';
+  }
+  const wins = r.moves.filter((m) => m.score > E.MATE_BOUND && m.exact);
+  html += `<details ${wins.length > 1 ? 'open' : ''}><summary>모든 후보 수 평가 ${r.allExact ? '' : '(1위 외에는 “이 이하” 상한값일 수 있음)'}</summary><table>`;
+  html += '<tr><th>수</th><th style="text-align:right">평가</th></tr>';
+  for (const m of r.moves) {
+    const c = m.score > E.MATE_BOUND ? 'w' : m.score < -E.MATE_BOUND ? 'l' : '';
+    html += `<tr class="${c}"><td>${E.moveText(p, m.move)}</td><td class="sc">${m.exact ? '' : '≤ '}${scoreLabel(m.score)}</td></tr>`;
+  }
+  html += '</table></details>';
+  html += '<p class="meta">“N수 째” = 지금부터 양쪽 수를 합쳐 센 수. 확정 승리는 상대가 어떻게 두어도 이긴다는 뜻입니다.</p>';
+  el.innerHTML = html;
+}
+
+let lastRenderedSize = null;
+function render() {
+  renderStatus(); renderBoard(); renderHands(); renderResult();
+  const sz = state.pos.rows + 'x' + state.pos.cols;
+  if (sz !== lastRenderedSize) { // 판 크기가 바뀌면 프리셋도 같은 크기 탭으로
+    lastRenderedSize = sz;
+    if (PRESET_SIZES.includes(sz)) activeTab = sz;
+    clearArmed(); renderPresets(); // 저장 버튼 활성 여부도 판 크기에 따라 바뀜
+  }
+  $('btnLearn').disabled = !canLearn();
+  // 학습할 수 있는 상태면 메뉴 버튼에 점 표시 (메뉴가 닫혀 있어도 알 수 있게)
+  const mb = $('btnRecogMenu'), badge = mb.querySelector('.badge');
+  if (canLearn() && !badge) mb.insertAdjacentHTML('beforeend', '<span class="badge" title="🧠 이 판으로 학습 가능"></span>');
+  else if (!canLearn() && badge) badge.remove();
+  try { localStorage.setItem(SAVE_KEY, E.toCode(state.pos)); } catch (e) { /* 저장소를 못 쓰면 무시 */ }
+}
+
+// ---------- 조작 ----------
+function keyStr(p) { return E.keyOf(p); }
+// 상대(봇) 차례에는 계산·추천 수 두기를 잠근다
+function opponentTurn() { return state.pos.turn === 1; }
+
+// 새로고침해도 판이 유지되도록 브라우저 저장소에 조용히 보관한다 (화면에는 드러나지 않음)
+function loadSaved() {
+  try { const p = E.fromCode(localStorage.getItem(SAVE_KEY) || ''); p.turn = 0; return p; } catch (e) { return null; }
+}
+
+function eraseCell(sq) {
+  if (!state.pos.board[sq]) return;
+  const q = E.clonePos(state.pos); q.board[sq] = 0; state.unsure.delete(sq); setPos(q, false, true);
+}
+
+// keepUnsure: 판 편집으로 칸 하나만 고칠 때는 다른 칸의 "인식 애매" 표시를 유지
+function setPos(p, keepHistory, keepUnsure) {
+  if (state.thinking && !keepHistory) stopThinking(); // 판을 갈아엎으면 진행 중 계산 취소
+  // 상대는 봇이므로 편집·불러오기로 만든 국면은 항상 "내 차례"에서 분석한다
+  if (!keepHistory) { state.history = []; state.lastMove = null; if (p.turn !== 0) p = Object.assign(E.clonePos(p), { turn: 0 }); }
+  if (!keepUnsure) state.unsure = new Set();
+  state.pos = p;
+  state.sel = null;
+  render();
+}
+
+function onCell(sq) {
+  const p = state.pos;
+  if (state.mode === 'edit') {
+    const q = E.clonePos(p);
+    q.board[sq] = q.board[sq] === state.brush ? 0 : state.brush;
+    state.unsure.delete(sq);
+    setPos(q, false, true);
+    return;
+  }
+  if (E.validate(p).length || E.gameStatus(p, state.history.map((h) => h.key)).over) return;
+  const v = p.board[sq];
+  if (state.sel) {
+    const targets = legalTargets();
+    if (targets.has(sq)) {
+      const N = p.rows * p.cols, src = state.sel.from !== undefined ? state.sel.from : N + state.sel.drop;
+      playMove(src * 32 + sq);
+      return;
+    }
+  }
+  if (v && E.owner(v) === p.turn) state.sel = { from: sq };
+  else state.sel = null;
+  render();
+}
+
+function onHand(o, h) {
+  const p = state.pos;
+  if (state.mode !== 'play' || p.turn !== o || !p.hand[o][h]) return;
+  state.sel = state.sel && state.sel.drop === h ? null : { drop: h };
+  render();
+}
+
+function editHand(o, h, d) {
+  const q = E.clonePos(state.pos);
+  q.hand[o][h] = Math.max(0, Math.min(E.MAX_HAND, q.hand[o][h] + d));
+  setPos(q, false, true);
+}
+
+// auto: "계산 후 바로 두기"/"이 수 두기"로 엔진 추천 수를 둔 경우
+function playMove(m, auto) {
+  const p = state.pos;
+  if (!E.legalMoves(p).includes(m)) return;
+  const N = p.rows * p.cols, from = m >> 5;
+  state.history.push({ pos: p, key: E.hashOf(p), last: state.lastMove });
+  state.pos = E.applyMove(p, m);
+  state.lastMove = { m, N, side: p.turn, auto: !!auto, piece: from < N ? p.board[from] : 0,
+    text: E.moveText(p, m), beforeKey: keyStr(p), afterKey: keyStr(state.pos) };
+  state.sel = null;
+  render();
+}
+
+function think(autoPlay) {
+  const p = state.pos;
+  if (opponentTurn() || state.thinking) return; // 상대(봇) 차례에는 계산 잠금
+  const errs = E.validate(p);
+  if (errs.length) { state.result = { error: errs.join(' ') }; render(); return; }
+  const opts = {
+    timeMs: Math.max(200, (+$('secs').value || 3) * 1000),
+    allExact: $('allExact').checked,
+    history: state.history.map((h) => h.key),
+  };
+  const snapshot = E.clonePos(p), key = keyStr(p);
+  const token = state.thinkToken = {};
+  const done = (r) => {
+    if (state.thinkToken !== token) return; // 중지됐거나 판이 바뀐 뒤 늦게 도착한 결과는 버림
+    state.thinkToken = null;
+    state.thinking = false;
+    state.result = Object.assign(r, { pos: snapshot, forKey: key, allExact: opts.allExact });
+    render();
+    if (autoPlay && !r.error && r.best >= 0 && keyStr(state.pos) === key) playMove(r.best, true);
+  };
+  state.thinking = true;
+  render();
+  if (!state.worker) state.worker = makeWorker();
+  if (state.worker) {
+    state.worker.onmessage = (e) => done(e.data);
+    state.worker.onerror = () => { state.worker = null; setTimeout(() => done(E.think(snapshot, opts)), 20); };
+    state.worker.postMessage({ pos: snapshot, opts });
+  } else {
+    setTimeout(() => done(E.think(snapshot, opts)), 30);
+  }
+}
+
+function stopThinking() {
+  state.thinkToken = null;
+  if (state.worker) { state.worker.terminate(); state.worker = null; }
+  state.thinking = false;
+  render();
+}
+
+// ---------- 드래그로 말 옮기기 (Pointer Events: 마우스·터치 공용) ----------
+let drag = null;        // { from, x0, y0, started, ghost, over }
+let suppressClick = false;
+
+function canDragFrom(sq) {
+  const p = state.pos, v = p.board[sq];
+  if (!v || state.thinking) return false;
+  if (state.mode === 'edit') return true;
+  if (E.validate(p).length || E.gameStatus(p, state.history.map((h) => h.key)).over) return false;
+  return E.owner(v) === p.turn;
+}
+
+function startDrag(e, sq) {
+  suppressClick = false;
+  if (drag || e.button !== 0 || !canDragFrom(sq)) return; // 이미 드래그 중이면(두 번째 손가락 등) 무시
+  drag = { pid: e.pointerId, from: sq, x0: e.clientX, y0: e.clientY, started: false, ghost: null, over: -1 };
+}
+
+function cellAt(x, y) {
+  const el = document.elementFromPoint(x, y);
+  const c = el && el.closest('#board .cell');
+  return c ? +c.dataset.sq : -1;
+}
+
+function cellEl(sq) { return document.querySelector(`#board .cell[data-sq="${sq}"]`); }
+
+document.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  if (!drag.started) {
+    if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
+    drag.started = true;
+    if (state.mode === 'play') { state.sel = { from: drag.from }; render(); } // 갈 수 있는 칸 표시
+    const v = state.pos.board[drag.from];
+    const g = document.createElement('div');
+    g.className = 'ghost';
+    g.innerHTML = `<span class="pc${E.kind(v)} ${E.owner(v) === 1 ? 'flip' : ''}">${EM[E.kind(v)]}</span>`;
+    document.body.appendChild(g);
+    drag.ghost = g;
+    document.body.classList.add('dragging');
+    const src = cellEl(drag.from); if (src) src.classList.add('drag-src');
+  }
+  e.preventDefault();
+  drag.ghost.style.left = e.clientX + 'px';
+  drag.ghost.style.top = e.clientY + 'px';
+  const over = cellAt(e.clientX, e.clientY);
+  if (over !== drag.over) {
+    const old = cellEl(drag.over); if (old) old.classList.remove('drop-over');
+    drag.over = over;
+    const ok = over !== drag.from && (state.mode === 'edit' || legalTargets().has(over)); // 대국 모드는 둘 수 있는 칸만 강조
+    const nw = cellEl(over); if (nw && ok) nw.classList.add('drop-over');
+  }
+});
+
+function endDrag(e, cancelled) {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  if (!d.started) return; // 그냥 클릭 → onclick이 처리
+  if (d.ghost) d.ghost.remove();
+  document.body.classList.remove('dragging');
+  suppressClick = true;                      // 드래그 직후 발생하는 click 무시 (다음 pointerdown 때 해제)
+  setTimeout(() => { suppressClick = false; }, 300);
+  const to = cancelled || !e ? -1 : cellAt(e.clientX, e.clientY);
+  if (to < 0 || to === d.from) { state.sel = null; render(); return; }
+  if (state.mode === 'edit') {
+    const q = E.clonePos(state.pos);
+    const t = q.board[to]; q.board[to] = q.board[d.from]; q.board[d.from] = t; // 자리 바꿈(빈 칸이면 이동)
+    state.unsure.delete(to); state.unsure.delete(d.from);
+    setPos(q, false, true);
+  } else {
+    const m = d.from * 32 + to;
+    if (E.legalMoves(state.pos).includes(m)) playMove(m);
+    else { state.sel = null; render(); }
+  }
+}
+document.addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.pid && e.button === 0) endDrag(e, false); });
+document.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.pid) endDrag(e, true); });
+document.addEventListener('keydown', (e) => { if (drag && e.key === 'Escape') endDrag(null, true); });
+window.addEventListener('blur', () => { if (drag) endDrag(null, true); });
+document.addEventListener('click', (e) => { // 드래그 직후 판 위에서 생기는 click만 무시
+  if (suppressClick && e.target.closest && e.target.closest('#board')) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+
+// ---------- 이벤트 ----------
+document.querySelectorAll('#modeSeg button').forEach((b) => b.onclick = () => { state.mode = b.dataset.mode; state.sel = null; render(); });
+$('size').onchange = () => { const [r, c] = $('size').value.split('x').map(Number); state.result = null; state.mode = 'edit'; setPos(E.emptyPosition(r, c), false); };
+$('btnClear').onclick = () => {
+  const p = state.pos;
+  state.result = null;
+  setPos({ rows: p.rows, cols: p.cols, board: new Array(p.rows * p.cols).fill(0), hand: [[0, 0, 0], [0, 0, 0]], turn: 0 }, false);
+  state.mode = 'edit'; render();
+};
+$('btnUndo').onclick = () => { const h = state.history.pop(); if (h) { state.pos = h.pos; state.lastMove = h.last || null; state.sel = null; render(); } };
+$('btnThink').onclick = () => think(false);
+$('btnAuto').onclick = () => think(true);
+$('btnStop').onclick = stopThinking;
+$('btnPlayBest').onclick = () => { const r = state.result; if (!opponentTurn() && r && r.best >= 0 && r.forKey === keyStr(state.pos)) playMove(r.best, true); };
+
+// ---------- 프리셋 (판 크기별 탭 · 미니 판 미리보기 카드로 저장·불러오기) ----------
+const PRESET_KEY = 'floating-fight-solver.presets';
+const PRESET_SIZES = ['3x4', '4x4'];
+const DEFAULT_PRESET_SLOTS = 3;
+const sizeLabel = (sz) => sz.replace('x', '×');
+const defaultSlots = () => Array.from({ length: DEFAULT_PRESET_SLOTS }, (_, i) => ({ name: `프리셋 ${i + 1}`, code: null }));
+let presetBySize = loadPresets();   // { '3x4': [{ name, code|null }], '4x4': [...] }
+let activeTab = PRESET_SIZES.includes(state.pos.rows + 'x' + state.pos.cols) ? state.pos.rows + 'x' + state.pos.cols : PRESET_SIZES[0];
+const armed = {};                   // 두 번 눌러 확인: { 'del-3x4-0': {at, timer} }
+
+function cleanSlot(x) { return { name: String(x.name || '프리셋'), code: typeof x.code === 'string' ? x.code : null }; }
+function codeSize(code) { const m = /^(\d+)x(\d+):/.exec(code || ''); return m ? m[1] + 'x' + m[2] : null; }
+function loadPresets() {
+  const out = {};
+  try {
+    const raw = JSON.parse(localStorage.getItem(PRESET_KEY));
+    if (Array.isArray(raw)) {
+      // 예전 형식(크기 구분 없는 배열) → 저장된 판 크기에 맞는 탭으로 옮김, 빈 칸은 3×4 탭으로
+      for (const x of raw.filter((x) => x && typeof x === 'object').map(cleanSlot)) {
+        const sz = x.code ? codeSize(x.code) : '3x4';
+        if (!PRESET_SIZES.includes(sz)) continue;
+        (out[sz] = out[sz] || []).push(x);
+      }
+      for (const sz of PRESET_SIZES) (out[sz] || []).forEach((x, i) => { x.name = `프리셋 ${i + 1}`; });
+    } else if (raw && typeof raw === 'object') {
+      for (const sz of PRESET_SIZES) if (Array.isArray(raw[sz])) out[sz] = raw[sz].filter((x) => x && typeof x === 'object').map(cleanSlot);
+    }
+  } catch (e) { /* 손상되면 기본값 */ }
+  for (const sz of PRESET_SIZES) if (!out[sz]) out[sz] = defaultSlots();
+  return out;
+}
+function savePresets() { try { localStorage.setItem(PRESET_KEY, JSON.stringify(presetBySize)); } catch (e) { /* 무시 */ } }
+function presetPos(pr) { if (!pr || !pr.code) return null; try { return E.fromCode(pr.code); } catch (e) { return null; } }
+function nextPresetName(list) {
+  let n = list.length + 1;
+  while (list.some((p) => p.name === `프리셋 ${n}`)) n++;
+  return `프리셋 ${n}`;
+}
+
+function miniBoardHTML(p) {
+  let h = `<div class="mini" style="grid-template-columns:repeat(${p.cols},22px)">`;
+  for (let sq = 0; sq < p.rows * p.cols; sq++) {
+    const v = p.board[sq];
+    if (!v) { h += '<div class="mc"></div>'; continue; }
+    const o = E.owner(v), t = E.kind(v);
+    h += `<div class="mc m${o}"><span class="pc${t} ${o === 1 ? 'flip' : ''}">${EM[t]}</span></div>`;
+  }
+  return h + '</div>';
+}
+function miniHandHTML(p) {
+  const side = (o) => E.HAND_TYPES.map((t, h) => `<span class="pc${t} ${o === 1 ? 'flip' : ''}" style="display:inline-block">${EM[t]}</span>`.repeat(p.hand[o][h])).join('');
+  const a = side(0), b = side(1);
+  return (a ? '🔵' + a : '') + (a && b ? ' ' : '') + (b ? '🟠' + b : '');
+}
+
+// 확인이 필요한 버튼: 첫 클릭은 "정말?" 상태로 바꾸고 2.5초 안에 다시 누르면 실행
+function confirmClick(key, run) {
+  if (armed[key]) {
+    if (Date.now() - armed[key].at < 400) return; // 빠른 더블클릭으로 확인을 건너뛰지 않도록
+    clearTimeout(armed[key].timer); delete armed[key]; run(); return;
+  }
+  armed[key] = { at: Date.now(), timer: setTimeout(() => { delete armed[key]; renderPresets(); }, 2500) };
+  renderPresets();
+}
+
+function flash(btn, text) { if (btn) { btn.textContent = text; btn.classList.add('ok'); } }
+
+function renderPresetTabs() {
+  const tabs = $('presetTabs');
+  tabs.innerHTML = '';
+  for (const sz of PRESET_SIZES) {
+    const b = document.createElement('button');
+    const filled = presetBySize[sz].filter((x) => presetPos(x)).length;
+    b.innerHTML = `${sizeLabel(sz)} 판 <span class="cnt">${filled}/${presetBySize[sz].length}</span>`;
+    b.className = sz === activeTab ? 'on' : '';
+    b.onclick = () => { if (activeTab === sz) return; activeTab = sz; clearArmed(); renderPresets(); };
+    tabs.appendChild(b);
+  }
+}
+
+function renderPresets() {
+  renderPresetTabs();
+  const box = $('presets'), tab = activeTab, list = presetBySize[tab];
+  const curSz = state.pos.rows + 'x' + state.pos.cols, sameSize = curSz === tab;
+  box.innerHTML = '';
+  list.forEach((pr, i) => {
+    const p = presetPos(pr), k = `${tab}-${i}`;
+    const card = document.createElement('div');
+    card.className = 'pcard';
+    card.innerHTML = (p ? miniBoardHTML(p) + `<div class="phand">${miniHandHTML(p)}</div>` : `<div class="mini empty">여기에 지금 ${sizeLabel(tab)} 판을<br>저장할 수 있어요</div><div class="phand"></div>`);
+    const btns = document.createElement('div');
+    btns.className = 'pbtns';
+    const bSave = document.createElement('button');
+    bSave.textContent = armed['save-' + k] ? '덮어쓰기?' : '저장';
+    bSave.disabled = !sameSize;
+    bSave.title = sameSize ? '지금 판을 이 프리셋에 저장' : `지금 판은 ${sizeLabel(curSz)}라서 ${sizeLabel(tab)} 탭에는 저장할 수 없어요`;
+    if (armed['save-' + k]) bSave.className = 'warn';
+    bSave.onclick = () => {
+      if ((state.pos.rows + 'x' + state.pos.cols) !== tab) return;
+      const doSave = () => {
+        list[i].code = E.toCode(Object.assign(E.clonePos(state.pos), { turn: 0 }));
+        savePresets(); renderPresets();
+        flash(box.children[i] && box.children[i].querySelector('.pbtns button'), '저장됨 ✓');
+      };
+      if (p) confirmClick('save-' + k, doSave); else doSave();
+    };
+    const bLoad = document.createElement('button');
+    bLoad.textContent = '불러오기';
+    bLoad.disabled = !p;
+    bLoad.title = '불러와서 바로 대국 진행';
+    bLoad.onclick = () => loadPreset(tab, i);
+    const bDel = document.createElement('button');
+    bDel.textContent = armed['del-' + k] ? '삭제?' : '✕';
+    bDel.title = '이 프리셋 칸 삭제';
+    bDel.className = 'pdel' + (armed['del-' + k] ? ' warn' : '');
+    bDel.onclick = () => confirmClick('del-' + k, () => { list.splice(i, 1); clearArmed(); savePresets(); renderPresets(); });
+    btns.append(bSave, bLoad, bDel);
+    card.appendChild(btns);
+    const mini = card.querySelector('.mini');
+    if (p) { mini.title = '클릭하면 불러와서 바로 대국 진행'; mini.onclick = () => loadPreset(tab, i); }
+    box.appendChild(card);
+  });
+  if (!list.length) box.innerHTML = `<p class="meta">${sizeLabel(tab)} 프리셋 칸이 없습니다. “＋ 프리셋 칸 추가”로 만드세요.</p>`;
+}
+
+function clearArmed() { for (const k of Object.keys(armed)) { clearTimeout(armed[k].timer); delete armed[k]; } }
+
+// 프리셋을 고르면 그 판을 깔고 곧바로 대국 진행 탭으로
+function loadPreset(tab, i) {
+  const p = presetPos(presetBySize[tab][i]);
+  if (!p) return false;
+  if (drag) endDrag(null, true);
+  if (state.recog) state.recog.learnable = false;
+  state.result = null;
+  state.mode = E.validate(p).length ? 'edit' : 'play'; // 리더가 빠진 판 등은 고칠 수 있게 편집으로
+  activeTab = tab;
+  setPos(p, false);
+  clearArmed(); renderPresets(); // 판 크기가 같아도 탭 표시를 고른 프리셋 쪽으로
+  return true;
+}
+
+$('btnAddPreset').onclick = () => { clearArmed(); const list = presetBySize[activeTab]; list.push({ name: nextPresetName(list), code: null }); savePresets(); renderPresets(); };
+
+// ---------- 화면 인식 (캡처/스크린샷 → 판 읽기 → 프리셋 찾기) ----------
+const R = window.FloatRecog;
+const RECOG_KEY = 'floating-fight-solver.recog';
+const UNSURE_CONF = 0.6;
+let recogStore = loadRecog();       // { calib: { '3x4': { quad: [[x,y]×4] } }, samples: [{ f, v }] }
+let captureStream = null, captureVideo = null;
+
+function loadRecog() {
+  try {
+    const o = JSON.parse(localStorage.getItem(RECOG_KEY));
+    if (o && typeof o === 'object') {
+      const calib = {};
+      // 판 영역은 네 모서리(quad) 형식만 쓴다. 예전 직사각형 영역(버전 1)은 원근 화면과 맞지 않아 버린다
+      for (const sz of PRESET_SIZES) {
+        const q = o.calib && o.calib[sz] && o.calib[sz].quad;
+        if (Array.isArray(q) && q.length === 4 && q.every((p) => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === 'number' && isFinite(v) && v >= -0.5 && v <= 1.5))) calib[sz] = { quad: q.map((p) => p.slice()) };
+      }
+      // 특징 형식(길이)이 지금과 다른 옛 예시나 손상된 값은 버린다
+      const samples = Array.isArray(o.samples) ? o.samples.filter((s) => s && Array.isArray(s.f) && s.f.length === R.FEATURE_LEN &&
+        s.f.every((x) => typeof x === 'number' && isFinite(x)) && R.CLASSES.includes(s.v)) : [];
+      return { version: 2, calib, samples };
+    }
+  } catch (e) { /* 손상되면 초기화 */ }
+  return { version: 2, calib: {}, samples: [] };
+}
+function saveRecog() { try { localStorage.setItem(RECOG_KEY, JSON.stringify(recogStore)); } catch (e) { setRecogMsg('err', '브라우저 저장 공간이 부족해서 인식 설정을 저장하지 못했어요.'); } }
+
+function setRecogMsg(cls, html) { $('recogMsg').innerHTML = html ? `<div class="recog-msg ${cls}">${html}</div>` : ''; }
+
+function canLearn() {
+  const rc = state.recog;
+  return !!(rc && rc.rec && rc.learnable && state.history.length === 0 && rc.size === state.pos.rows + 'x' + state.pos.cols);
+}
+
+// 이미지(Blob·ImageBitmap·video) → 픽셀. 너무 크면 줄여서 빠르게
+function toImageData(src, w, h) {
+  const scale = Math.min(1, 1600 / Math.max(w, h));
+  const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+  const cv = document.createElement('canvas');
+  cv.width = cw; cv.height = ch;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(src, 0, 0, cw, ch);
+  return { data: ctx.getImageData(0, 0, cw, ch), canvas: cv };
+}
+async function imageFromBlob(blob) {
+  const bmp = await createImageBitmap(blob);
+  try { return toImageData(bmp, bmp.width, bmp.height); } finally { if (bmp.close) bmp.close(); }
+}
+async function grabFrame(stream) {
+  if (!captureVideo) { captureVideo = document.createElement('video'); captureVideo.muted = true; captureVideo.playsInline = true; }
+  if (captureVideo.srcObject !== stream) captureVideo.srcObject = stream;
+  await captureVideo.play();
+  for (let i = 0; i < 40 && !(captureVideo.videoWidth && captureVideo.readyState >= 2); i++) await new Promise((r) => setTimeout(r, 50));
+  if (!captureVideo.videoWidth) throw new Error('화면 프레임을 받지 못했어요.');
+  return toImageData(captureVideo, captureVideo.videoWidth, captureVideo.videoHeight);
+}
+
+async function captureScreen() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    setRecogMsg('err', '이 브라우저에서는 화면 캡처를 쓸 수 없어요. 스크린샷을 <b>Ctrl+V</b>로 붙여넣거나 “🖼️ 이미지로 인식”을 쓰세요.');
+    return;
+  }
+  try {
+    if (!captureStream || captureStream.getVideoTracks().every((t) => t.readyState === 'ended')) {
+      setRecogMsg('warn', '공유할 화면에서 <b>게임 창</b>을 골라 주세요. 한 번 고르면 다음부터는 버튼만 누르면 바로 인식합니다.');
+      captureStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      captureStream.getVideoTracks().forEach((t) => t.addEventListener('ended', () => { captureStream = null; }));
+    }
+    processImage(await grabFrame(captureStream));
+  } catch (e) {
+    setRecogMsg('err', e && e.name === 'NotAllowedError' ? '화면 공유가 취소되었어요.' : '화면 캡처 실패: ' + String(e && e.message || e).replace(/[<>&]/g, ''));
+  }
+}
+
+async function recognizeBlob(blob) {
+  let img;
+  try { img = await imageFromBlob(blob); }
+  catch (e) { setRecogMsg('err', '이미지를 읽지 못했어요.'); return; }
+  processImage(img);
+}
+
+// 판 크기별 영역: 사용자가 지정한 값, 없으면 게임 창 스크린샷 기준 기본값
+const calibFor = (sz) => recogStore.calib[sz] || R.DEFAULT_CALIB[sz] || null;
+
+// 지정된 판 영역(크기별)으로 모두 읽어 보고, 가장 확신도가 높은 크기를 고른다
+function processImage(img) {
+  if (drag) endDrag(null, true);
+  state.recog = { img: img.data, canvas: img.canvas, rec: null, size: null, learnable: false };
+  $('btnRecogAdjust').disabled = false;
+  // 처음에는 영역 지정 창을 띄워 기본 위치가 맞는지 확인받는다 (게임 창만 캡처했다면 그대로 확인만 누르면 됨)
+  if (!PRESET_SIZES.some((sz) => recogStore.calib[sz])) { openCalib(true); return; }
+  const sizes = PRESET_SIZES.filter((sz) => calibFor(sz));
+  let best = null;
+  for (const sz of sizes) {
+    const [r, c] = sz.split('x').map(Number);
+    const rec = R.recognize(img.data, calibFor(sz), r, c, recogStore.samples);
+    if (!best || rec.fitScore > best.fitScore) best = rec; // 양쪽 리더가 또렷한 크기를 우선
+  }
+  applyRecognition(best);
+  const missing = PRESET_SIZES.filter((sz) => !calibFor(sz));
+  if (missing.length) {
+    $('recogMsg').insertAdjacentHTML('beforeend', `<div class="recog-msg warn">ℹ️ ${missing.map(sizeLabel).join(', ')} 판은 아직 영역을 지정하지 않아 읽어 보지 않았어요. 그 크기의 화면이면 <b>🔧 인식 영역 조정</b>에서 판 크기를 바꿔 지정해 주세요.</div>`);
+  }
+}
+
+function applyRecognition(rec) {
+  const sz = rec.rows + 'x' + rec.cols;
+  state.recog.rec = rec; state.recog.size = sz;
+  const list = presetBySize[sz] || [];
+  const cands = list.map((pr, i) => { const p = presetPos(pr); return p ? { id: i, board: p.board } : null; }).filter(Boolean);
+  const m = R.matchPreset(rec, cands);
+  if (m && m.ok && loadPreset(sz, m.id)) {
+    state.recog.learnable = true; // 프리셋 판 = 화면이므로 그대로 학습 가능
+    render();
+    setRecogMsg('ok', `✅ 화면 인식 → 같은 배치의 프리셋 <b>${sizeLabel(sz)} 탭의 ${m.id + 1}번째 프리셋</b>을 불러왔어요. 바로 🎮 대국 진행 중입니다.` +
+      (m.diff ? ` <span class="meta">(인식이 애매한 칸 ${m.diff}개는 프리셋 값으로 맞춤)</span>` : ''));
+    return;
+  }
+  const p = E.emptyPosition(rec.rows, rec.cols);
+  p.board = rec.board.slice();
+  state.result = null;
+  state.mode = 'edit';
+  setPos(p, false);
+  state.unsure = new Set(rec.conf.map((c, i) => (c < UNSURE_CONF ? i : -1)).filter((i) => i >= 0));
+  state.recog.learnable = true;
+  render();
+  const n = state.unsure.size;
+  setRecogMsg('warn', `🔎 일치하는 ${sizeLabel(sz)} 프리셋이 없어서 <b>판 편집</b>에 최대한 비슷하게 옮겨 놓았어요.` +
+    (n ? ` <b>?</b> 표시된 ${n}칸을 확인해 주세요.` : '') +
+    ' 틀린 칸을 고친 뒤 <b>🧠 이 판으로 학습</b>을 누르면 다음 인식부터 정확해집니다. 판이 엉뚱하게 읽히면 <b>🔧 인식 영역 조정</b>.');
+}
+
+$('btnLearn').onclick = () => {
+  if (!canLearn()) return;
+  const rec = state.recog.rec;
+  recogStore.samples = R.addSamples(recogStore.samples, rec.feats, state.pos.board);
+  saveRecog();
+  state.recog.learnable = false;
+  state.unsure = new Set();
+  render();
+  setRecogMsg('ok', `🧠 학습했어요 (기억한 칸 예시 ${recogStore.samples.length}개). 다음 인식부터 반영됩니다.`);
+};
+
+// ----- 판 영역 지정 창 -----
+// 게임 판은 비스듬히 내려다보는 원근 화면이라 사다리꼴로 보인다 → 네 모서리 점으로 지정한다.
+// 순서: 왼쪽 위(A1 발판의 왼쪽 위 모서리), 오른쪽 위, 오른쪽 아래, 왼쪽 아래
+const TOP_INSET = (() => { // 기본 위치의 윗변이 아랫변보다 좁은 정도 (직사각형으로 끌었을 때 사다리꼴로 바꾸는 데 씀)
+  const q = R.DEFAULT_CALIB['3x4'].quad;
+  return ((q[2][0] - q[3][0]) - (q[1][0] - q[0][0])) / 2 / (q[2][0] - q[3][0]);
+})();
+// 영역이 볼록한 사각형이고(모서리 순서가 꼬이지 않음) 변이 너무 짧지 않은지
+function quadOk(q, aspect) {
+  const P = q.map(([x, y]) => [x * aspect, y]);
+  let sign = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = P[i], b = P[(i + 1) % 4], c = P[(i + 2) % 4];
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.03) return false;
+    const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (Math.abs(cr) < 1e-6) return false;
+    if (sign && Math.sign(cr) !== sign) return false;
+    sign = Math.sign(cr);
+  }
+  return sign > 0; // 화면 좌표(아래로 y 증가)에서 시계 방향
+}
+function openCalib(first) {
+  const rc = state.recog;
+  if (!rc || !rc.canvas || document.querySelector('.modal')) return;
+  const img = rc.canvas;
+  let size = rc.size || (calibFor(activeTab) ? activeTab : PRESET_SIZES.find((s) => calibFor(s)) || activeTab);
+  const copyQuad = (c) => (c && c.quad ? c.quad.map((p) => p.slice()) : null);
+  let quad = copyQuad(calibFor(size));
+  const modal = document.createElement('div');
+  modal.className = 'modal';
+  modal.innerHTML = `<div class="box">
+    <h3>🔧 판 영역 지정</h3>
+    <p class="meta" style="margin:0 0 8px">${first ? '처음 한 번만 확인합니다. ' : ''}<b>보라색 칸 선이 발판 윗면(흰 사각형)과 겹치도록</b> 네 모서리의 동그라미를 끌어 맞추세요.
+      모서리 = 왼쪽 위 칸 발판의 바깥 모서리 ~ 오른쪽 아래 칸 발판의 바깥 모서리. 빈 곳을 끌면 새로 지정합니다.
+      게임 창만 캡처했다면 기본 위치가 거의 맞아요. 한 번 지정하면 같은 창 크기에서는 계속 재사용합니다.</p>
+    <div class="row">
+      <label>판 크기 <select id="calSize">${PRESET_SIZES.map((s) => `<option value="${s}">${s.replace('x', '행 × ')}열</option>`).join('')}</select></label>
+      <button id="calReset" title="게임 창 스크린샷 기준 기본 위치로">↺ 기본 위치</button>
+      <span class="meta" id="calInfo"></span>
+    </div>
+    <div class="cvwrap"><canvas id="calCv" style="touch-action:none"></canvas></div>
+    <div class="row" style="margin-top:10px;margin-bottom:0">
+      <button class="primary" id="calOk">이 영역으로 인식</button>
+      <button id="calCancel">취소</button>
+      <span class="meta">발판 위 그림 = 지금 영역으로 읽은 결과 (? = 애매)</span>
+    </div></div>`;
+  document.body.appendChild(modal);
+  const cv = modal.querySelector('#calCv'), sel = modal.querySelector('#calSize');
+  sel.value = size;
+  const maxW = Math.min(1000, window.innerWidth * 0.9), maxH = window.innerHeight * 0.62;
+  const sc = Math.min(1.5, maxW / img.width, maxH / img.height);
+  cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+  const ctx = cv.getContext('2d');
+  const view = { width: cv.width, height: cv.height }; // 미리보기 좌표계 (영역은 비율이라 그대로 씀)
+
+  function draw() {
+    ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    const info = modal.querySelector('#calInfo');
+    modal.querySelector('#calReset').disabled = !R.DEFAULT_CALIB[size];
+    if (!quad) { info.textContent = '아직 영역이 없어요 — 판을 끌어서 감싼 뒤 모서리를 맞추세요.'; modal.querySelector('#calOk').disabled = true; return; }
+    modal.querySelector('#calOk').disabled = false;
+    const [rows, cols] = size.split('x').map(Number);
+    const calib = { quad };
+    // 발판 윤곽
+    ctx.lineWidth = 2; ctx.strokeStyle = '#d000ff';
+    for (const t of R.cellGeometry(view, calib, rows, cols)) {
+      ctx.beginPath(); t.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.stroke();
+    }
+    // 모서리 손잡이
+    quad.forEach(([x, y], k) => {
+      ctx.beginPath(); ctx.arc(x * cv.width, y * cv.height, 8, 0, Math.PI * 2);
+      ctx.fillStyle = k === active ? '#ffd400' : 'rgba(255,255,255,.85)'; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#d000ff'; ctx.stroke();
+    });
+    // 지금 영역으로 읽은 결과
+    const rec = R.recognize(rc.img, calib, rows, cols, recogStore.samples);
+    const geo = R.cellGeometry(view, calib, rows, cols);
+    rec.board.forEach((v, i) => {
+      const t = geo[i];
+      const cx = (t[0][0] + t[1][0] + t[2][0] + t[3][0]) / 4, cy = (t[2][1] + t[3][1]) / 2 - (t[2][1] - t[1][1]) * 0.15;
+      const fs = Math.max(11, (t[1][0] - t[0][0]) * 0.22);
+      ctx.font = `${fs}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (v) {
+        ctx.fillStyle = E.owner(v) === 0 ? 'rgba(47,111,224,.9)' : 'rgba(240,122,26,.92)';
+        ctx.beginPath(); ctx.arc(cx, cy, fs * 0.75, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.fillText(EM[E.kind(v)], cx, cy);
+      } else { // 빈칸은 작은 점만
+        ctx.fillStyle = 'rgba(80,80,80,.8)';
+        ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
+      }
+      if (rec.conf[i] < UNSURE_CONF) { ctx.fillStyle = '#e0a100'; ctx.fillText('?', cx + fs * 0.9, cy - fs * 0.6); }
+    });
+    info.textContent = `평균 확신도 ${(rec.meanConf * 100).toFixed(0)}% · 학습 예시 ${recogStore.samples.length}개`;
+  }
+
+  let active = -1, dragStart = null;
+  const pt = (e) => { const b = cv.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)), Math.max(0, Math.min(1, (e.clientY - b.top) / b.height))]; };
+  cv.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* 캡처 실패해도 드래그는 진행 */ }
+    const p = pt(e), b = cv.getBoundingClientRect();
+    active = -1;
+    if (quad) { // 가까운 모서리 손잡이를 잡는다
+      let bd = 18;
+      quad.forEach(([x, y], k) => { const d = Math.hypot((x - p[0]) * b.width, (y - p[1]) * b.height); if (d < bd) { bd = d; active = k; } });
+    }
+    if (active < 0) dragStart = p;
+    draw();
+  };
+  cv.onpointermove = (e) => {
+    if (e.buttons === 0) { active = -1; dragStart = null; return; } // 버튼을 뗀 뒤 놓친 경우 손잡이가 따라다니지 않게
+    const p = pt(e);
+    if (active >= 0) { quad[active] = p; draw(); return; }
+    if (!dragStart) return;
+    // 빈 곳을 끌면 직사각형 → 게임 원근에 맞춘 사다리꼴로 새로 지정
+    const x0 = Math.min(dragStart[0], p[0]), x1 = Math.max(dragStart[0], p[0]), y0 = Math.min(dragStart[1], p[1]), y1 = Math.max(dragStart[1], p[1]);
+    if (x1 - x0 < 0.02 || y1 - y0 < 0.02) return;
+    const ins = (x1 - x0) * TOP_INSET;
+    quad = [[x0 + ins, y0], [x1 - ins, y0], [x1, y1], [x0, y1]];
+    draw();
+  };
+  cv.onpointerup = cv.onpointercancel = cv.onlostpointercapture = () => { if (active < 0 && !dragStart) return; active = -1; dragStart = null; draw(); };
+  sel.onchange = () => { size = sel.value; const q = copyQuad(calibFor(size)); if (q) quad = q; draw(); };
+  modal.querySelector('#calReset').onclick = () => { const q = copyQuad(R.DEFAULT_CALIB[size]); if (q) { quad = q; draw(); } };
+  const close = () => { modal.remove(); document.removeEventListener('keydown', onKey); };
+  const cancel = () => { close(); if (!rc.rec) setRecogMsg('warn', '판 영역 지정을 취소해서 이번 화면은 읽지 않았어요. 다시 하려면 <b>🔧 인식 영역 조정</b>.'); };
+  const onKey = (e) => { if (e.key === 'Escape') cancel(); };
+  document.addEventListener('keydown', onKey);
+  modal.querySelector('#calCancel').onclick = cancel;
+  modal.onclick = (e) => { if (e.target === modal) cancel(); };
+  modal.querySelector('#calOk').onclick = () => {
+    if (!quad) return;
+    if (!quadOk(quad, img.width / img.height)) {
+      modal.querySelector('#calInfo').textContent = '⚠️ 네 모서리가 꼬였거나 너무 좁아요. 왼위·오위·오아래·왼아래 순서로 판을 감싸 주세요.';
+      return;
+    }
+    const calib = { quad: quad.map((p) => p.slice()) };
+    recogStore.calib[size] = calib;
+    saveRecog();
+    close();
+    const [rows, cols] = size.split('x').map(Number);
+    state.recog = rc; // 창을 연 뒤 다른 이미지를 붙여넣었더라도 이 창의 이미지 기준으로 적용
+    rc.learnable = false;
+    applyRecognition(R.recognize(rc.img, calib, rows, cols, recogStore.samples));
+  };
+  draw();
+}
+
+// 화면 인식 하위 메뉴: 버튼 하나로 열고, 항목을 고르거나 바깥을 누르거나 Esc면 닫는다
+function setRecogMenu(open) {
+  $('recogMenu').hidden = !open;
+  $('btnRecogMenu').setAttribute('aria-expanded', String(open));
+}
+$('btnRecogMenu').onclick = (e) => { e.stopPropagation(); setRecogMenu($('recogMenu').hidden); };
+$('recogMenu').addEventListener('click', (e) => { if (e.target.closest('button')) setRecogMenu(false); });
+document.addEventListener('click', (e) => { if (!$('recogMenu').hidden && !$('recogMenuWrap').contains(e.target)) setRecogMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('recogMenu').hidden) setRecogMenu(false); });
+
+$('btnRecog').onclick = captureScreen;
+$('btnRecogFile').onclick = () => $('recogFile').click();
+$('recogFile').onchange = (e) => { const f = e.target.files && e.target.files[0]; if (f) recognizeBlob(f); e.target.value = ''; };
+$('btnRecogAdjust').onclick = () => openCalib(false);
+document.addEventListener('paste', (e) => {
+  if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName) && document.activeElement.type !== 'file') return;
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((it) => it.type.startsWith('image/'));
+  if (!item) return;
+  e.preventDefault();
+  recognizeBlob(item.getAsFile());
+});
+document.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); document.body.classList.add('dropzone', 'over'); } });
+document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropzone', 'over'); });
+document.addEventListener('drop', (e) => {
+  document.body.classList.remove('dropzone', 'over');
+  if (!e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
+  e.preventDefault(); // 이미지가 아닌 파일을 놓아도 페이지가 그 파일로 넘어가지 않도록
+  const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/'));
+  if (f) recognizeBlob(f);
+  else setRecogMsg('err', '이미지 파일만 인식할 수 있어요.');
+});
+
+renderPresets();
+
+// 편집 단축키
+// e.code 기준이라 한글 입력 상태에서도 동작
+const KEYMAP = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, KeyQ: 9, KeyW: 10, KeyE: 11, KeyR: 12, KeyT: 13, KeyX: 0 };
+document.addEventListener('keydown', (e) => {
+  if (state.mode !== 'edit' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  const v = KEYMAP[e.code];
+  if (v === undefined) return;
+  state.brush = v; renderPalette();
+});
+
+renderPalette();
+render();
+</script>
+</body>
+</html>

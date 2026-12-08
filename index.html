@@ -224,6 +224,7 @@
     <div class="presets" id="presets"></div>
     <div class="row" style="margin-top:10px;margin-bottom:0">
       <button id="btnAddPreset">＋ 프리셋 칸 추가</button>
+      <button id="btnBuiltinPresets" title="이 탭에 기본 프리셋 중 아직 없는 배치를 빈 칸·새 칸에 채웁니다 (기존 프리셋은 그대로)">📥 기본 프리셋 채우기</button>
       <span class="meta">판 그림이나 “불러오기”를 누르면 바로 🎮 대국 진행으로 넘어갑니다.</span>
     </div>
   </section>
@@ -705,7 +706,22 @@ const PRESET_KEY = 'floating-fight-solver.presets';
 const PRESET_SIZES = ['3x4', '4x4'];
 const DEFAULT_PRESET_SLOTS = 3;
 const sizeLabel = (sz) => sz.replace('x', '×');
-const defaultSlots = () => Array.from({ length: DEFAULT_PRESET_SLOTS }, (_, i) => ({ name: `프리셋 ${i + 1}`, code: null }));
+// 기본 프리셋: 처음 여는 사람(이 브라우저에 저장된 프리셋이 없는 경우)에게 미리 채워 주는 시작 배치
+const BUILTIN_PRESETS = {
+  '3x4': [
+    '3x4:.wl./.Tt./.LD.:D:W:0', '3x4:W..d/LTtl/D..w:-:-:0', '3x4:.LdW/.w.t/..tl:D:-:0', '3x4:.tlw/L..d/...d:WT:-:0',
+    '3x4:...D/LT../..dl:T:WW:0', '3x4:LT../..Td/wWl.:D:-:0', '3x4:.wt./T..l/LW.d:D:-:0', '3x4:L.../DTdw/W.tl:-:-:0',
+    '3x4:.DW./L.lt/D.wt:-:-:0', '3x4:WD.l/.td./WL.t:-:-:0', '3x4:...l/..../LWdw:DTT:-:0',
+  ],
+  '4x4': [
+    '4x4:W..t/L..d/D..l/T..w:-:-:0', '4x4:L.l./..../..../T.DW:W:DT:0', '4x4:..t./Lt../W.l./d..w:D:-:0', '4x4:L.../.W../...w/..lt:DT:D:0',
+  ],
+};
+const defaultSlots = (sz) => {
+  const codes = BUILTIN_PRESETS[sz] || [];
+  const n = Math.max(DEFAULT_PRESET_SLOTS, codes.length);
+  return Array.from({ length: n }, (_, i) => ({ name: `프리셋 ${i + 1}`, code: codes[i] || null }));
+};
 let presetBySize = loadPresets();   // { '3x4': [{ name, code|null }], '4x4': [...] }
 let activeTab = PRESET_SIZES.includes(state.pos.rows + 'x' + state.pos.cols) ? state.pos.rows + 'x' + state.pos.cols : PRESET_SIZES[0];
 const armed = {};                   // 두 번 눌러 확인: { 'del-3x4-0': {at, timer} }
@@ -728,7 +744,7 @@ function loadPresets() {
       for (const sz of PRESET_SIZES) if (Array.isArray(raw[sz])) out[sz] = raw[sz].filter((x) => x && typeof x === 'object').map(cleanSlot);
     }
   } catch (e) { /* 손상되면 기본값 */ }
-  for (const sz of PRESET_SIZES) if (!out[sz]) out[sz] = defaultSlots();
+  for (const sz of PRESET_SIZES) if (!out[sz]) out[sz] = defaultSlots(sz);
   return out;
 }
 function savePresets() { try { localStorage.setItem(PRESET_KEY, JSON.stringify(presetBySize)); } catch (e) { /* 무시 */ } }
@@ -841,6 +857,22 @@ function loadPreset(tab, i) {
   return true;
 }
 
+$('btnBuiltinPresets').onclick = () => {
+  clearArmed();
+  const list = presetBySize[activeTab];
+  const have = new Set(list.map((x) => x.code).filter(Boolean));
+  let added = 0;
+  for (const code of BUILTIN_PRESETS[activeTab] || []) {
+    if (have.has(code)) continue;
+    const empty = list.find((x) => !x.code);
+    if (empty) empty.code = code; else list.push({ name: nextPresetName(list), code });
+    added++;
+  }
+  savePresets(); renderPresets();
+  const b = $('btnBuiltinPresets');
+  flash(b, added ? `${added}개 채움 ✓` : '이미 모두 있음');
+  setTimeout(() => { b.textContent = '📥 기본 프리셋 채우기'; b.classList.remove('ok'); }, 1500);
+};
 $('btnAddPreset').onclick = () => { clearArmed(); const list = presetBySize[activeTab]; list.push({ name: nextPresetName(list), code: null }); savePresets(); renderPresets(); };
 
 // ---------- 화면 인식 (캡처/스크린샷 → 판 읽기 → 프리셋 찾기) ----------

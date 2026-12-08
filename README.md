@@ -2,6 +2,8 @@
 
 **바로 쓰기: https://bjh423.github.io/floating-fight-solver/** (설치·가입 없음)
 
+📄 **사용 안내(PDF, 2쪽): [사용방법.pdf](사용방법.pdf)**
+
 또는 `index.html`·`engine.js`·`recognize.js`를 받아 `index.html`을 브라우저로 열어도 된다 (오프라인 동작).
 
 ## 1. 규칙 모델 (스크린샷 기준)

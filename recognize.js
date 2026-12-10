@@ -26,6 +26,8 @@
   const GAP_X = 0.32, GAP_Y = 0.2;
   // 모자 창: 발판 중심에서 위로 발판 높이의 1.05~2.0배, 좌우 발판 폭의 ±33%
   const HAT_TOP = 2.0, HAT_BOT = 1.05, HAT_HALF_W = 0.33;
+  // 4×4 판은 카메라가 더 낮아 발판이 납작하게 보이므로 발판 폭 기준으로 잰다
+  const HAT_TOP_W = 1.3, HAT_BOT_W = 0.75;
   const HUE_BINS = 12;
   const NZ = 8, ZF = 4, NHAT = 8;
   const FEATURE_LEN = NZ * ZF + NHAT + HUE_BINS; // 저장된 학습 예시 형식 확인용
@@ -33,6 +35,7 @@
   // 실제 게임 창 스크린샷(3×4) 기준 기본 판 위치. 게임 창만 캡처하면 영역 지정 없이 바로 맞는다.
   const DEFAULT_CALIB = {
     '3x4': { quad: [[0.2183, 0.2695], [0.7912, 0.2695], [0.8856, 0.7661], [0.1096, 0.7661]] },
+    '4x4': { quad: [[0.2311, 0.2812], [0.7757, 0.2812], [0.9170, 0.7877], [0.0784, 0.7877]] },
   };
 
   function rgb2hsv(r, g, b) {
@@ -217,7 +220,7 @@
     const top = tilePoint(H, r, c, rows, cols, 0.5, 0), bot = tilePoint(H, r, c, rows, cols, 0.5, 1);
     const lft = tilePoint(H, r, c, rows, cols, 0, 0.5), rgt = tilePoint(H, r, c, rows, cols, 1, 0.5);
     const tH = Math.max(1, bot[1] - top[1]), tW = Math.max(1, rgt[0] - lft[0]);
-    const x0 = cx - HAT_HALF_W * tW, x1 = cx + HAT_HALF_W * tW, y0 = cy - HAT_TOP * tH, y1 = cy - HAT_BOT * tH;
+    const x0 = cx - HAT_HALF_W * tW, x1 = cx + HAT_HALF_W * tW, y0 = cy - (rows === 4 ? HAT_TOP_W * tW : HAT_TOP * tH), y1 = cy - (rows === 4 ? HAT_BOT_W * tW : HAT_BOT * tH);
     const hat = new Array(NHAT).fill(0), hh = new Array(HUE_BINS).fill(0);
     const step = Math.max(1, Math.sqrt((x1 - x0) * (y1 - y0) / 700));
     let n = 0;

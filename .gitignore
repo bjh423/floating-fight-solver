@@ -7,3 +7,6 @@ dev/samples/*.jpg
 .claude/
 node_modules/
 dist/
+# 자동 플레이 빌드 결과 (build.bat으로 만듦)
+autoplay/*.exe
+autoplay/debug/

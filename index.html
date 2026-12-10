@@ -175,7 +175,7 @@
           <button id="btnRecogFile" role="menuitem" title="스크린샷 파일로 인식">🖼️ 이미지 파일로 인식</button>
           <button id="btnRecogAdjust" role="menuitem" title="판 영역 다시 지정 / 인식 결과 확인" disabled>🔧 인식 영역 조정</button>
           <button id="btnLearn" role="menuitem" title="지금 판(고친 결과)을 정답으로 기억해서 다음 인식을 더 정확하게" disabled>🧠 이 판으로 학습</button>
-          <div class="meta menu-hint">스크린샷을 <b>Ctrl+V</b>로 붙여넣거나 끌어다 놓아도 됩니다.</div>
+          <div class="meta menu-hint">💡 컴퓨터가 느려지면 화면 캡처 대신: 게임 창에서 <b>Alt+PrtSc</b> → 여기서 <b>Ctrl+V</b>. 이미지 파일을 끌어다 놓아도 됩니다.</div>
         </div>
       </div>
       <input type="file" id="recogFile" accept="image/*" hidden>
@@ -232,7 +232,7 @@
 </main>
 
 <script src="engine.js"></script>
-<script src="recognize.js?v=5"></script>
+<script src="recognize.js?v=6"></script>
 <script>
 'use strict';
 const E = window.FloatEngine;
@@ -932,18 +932,27 @@ async function grabFrame(stream) {
   return toImageData(captureVideo, captureVideo.videoWidth, captureVideo.videoHeight);
 }
 
+// 한 장 찍으면 곧바로 공유를 끝낸다.
+// 공유를 켜 둔 채로 두면 윈도우 캡처 서비스(CaptureService)와 탐색기가 CPU를 계속 써서
+// 시작 메뉴·Win+Shift+S가 먹통이 되는 일이 있었다 → 창을 매번 고르더라도 켜 두지 않는다
+function endCapture() {
+  if (captureVideo) { captureVideo.pause(); captureVideo.srcObject = null; }
+  if (captureStream) captureStream.getTracks().forEach((t) => t.stop());
+  captureStream = null;
+}
+
 async function captureScreen() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
     setRecogMsg('err', '이 브라우저에서는 화면 캡처를 쓸 수 없어요. 스크린샷을 <b>Ctrl+V</b>로 붙여넣거나 “🖼️ 이미지로 인식”을 쓰세요.');
     return;
   }
   try {
-    if (!captureStream || captureStream.getVideoTracks().every((t) => t.readyState === 'ended')) {
-      setRecogMsg('warn', '공유할 화면에서 <b>게임 창</b>을 골라 주세요. 한 번 고르면 다음부터는 버튼만 누르면 바로 인식합니다.');
-      captureStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-      captureStream.getVideoTracks().forEach((t) => t.addEventListener('ended', () => { captureStream = null; }));
-    }
-    processImage(await grabFrame(captureStream));
+    if (captureStream) return; // 이미 고르는 중
+    setRecogMsg('warn', '공유할 화면에서 <b>게임 창</b>을 골라 주세요. 한 장만 찍고 공유는 바로 끝납니다.');
+    captureStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 3, max: 5 } }, audio: false });
+    let img;
+    try { img = await grabFrame(captureStream); } finally { endCapture(); }
+    processImage(img);
   } catch (e) {
     setRecogMsg('err', e && e.name === 'NotAllowedError' ? '화면 공유가 취소되었어요.' : '화면 캡처 실패: ' + String(e && e.message || e).replace(/[<>&]/g, ''));
   }
@@ -959,6 +968,14 @@ async function recognizeBlob(blob) {
 // 판 크기별 영역: 사용자가 지정한 값, 없으면 게임 창 스크린샷 기준 기본값
 const calibFor = (sz) => recogStore.calib[sz] || R.DEFAULT_CALIB[sz] || null;
 
+// 시험해 볼 판 위치들: 지정한 값, 기본값, 그리고 창 제목줄까지 찍힌 화면(16:9보다 세로로 긴 화면)이면 제목줄만큼 내린 기본값
+function calibCandidates(sz, img) {
+  const out = [recogStore.calib[sz], R.DEFAULT_CALIB[sz]].filter(Boolean);
+  const d = R.DEFAULT_CALIB[sz], gh = img.width * 9 / 16 / img.height; // 게임 화면이 차지하는 세로 비율
+  if (d && gh < 0.985 && gh > 0.85) out.push({ quad: d.quad.map(([x, y]) => [x, 1 - gh + y * gh]) });
+  return out;
+}
+
 // 지정된 판 영역(크기별)으로 모두 읽어 보고, 가장 확신도가 높은 크기를 고른다
 function processImage(img) {
   if (drag) endDrag(null, true);
@@ -970,8 +987,10 @@ function processImage(img) {
   let best = null;
   for (const sz of sizes) {
     const [r, c] = sz.split('x').map(Number);
-    const rec = R.recognize(img.data, calibFor(sz), r, c, recogStore.samples);
-    if (!best || rec.fitScore > best.fitScore) best = rec; // 양쪽 리더가 또렷한 크기를 우선
+    for (const cal of calibCandidates(sz, img.data)) {
+      const rec = R.recognize(img.data, cal, r, c, recogStore.samples);
+      if (!best || rec.fitScore > best.fitScore) best = rec; // 양쪽 리더가 또렷한 크기·위치를 우선
+    }
   }
   applyRecognition(best);
   const missing = PRESET_SIZES.filter((sz) => !calibFor(sz));

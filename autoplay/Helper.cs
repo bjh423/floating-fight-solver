@@ -145,7 +145,7 @@ static class Helper
         // 정해진 파일만 내려준다
         switch (path)
         {
-            case "/engine.js": case "/recognize.js": case "/autoplay/auto-core.js": case "/autoplay/auto.js":
+            case "/engine.js": case "/recognize.js": case "/report.js": case "/autoplay/auto-core.js": case "/autoplay/auto.js":
                 Text(s, 200, "text/javascript", File.ReadAllText(Path.Combine(root, path.Substring(1).Replace('/', '\\')), Encoding.UTF8)); return;
         }
         throw new ApiError(404, "없음");
@@ -178,6 +178,7 @@ static class Helper
                 Text(s, 200, "text/plain", "ok"); return;
             case "capture": Capture(s); return;
             case "park": lock (inputLock) MoveTo(new double[] { 0.06, 0.6 }); Text(s, 200, "text/plain", "ok"); return;
+            case "open": OpenForm(Utf8(q, "url")); Text(s, 200, "text/plain", "ok"); return;
             case "notify": Notify(Utf8(q, "title"), Utf8(q, "text")); Text(s, 200, "text/plain", "ok"); return;
             case "debug": SaveDebug(Utf8(q, "tag"), Utf8(q, "text")); Text(s, 200, "text/plain", "ok"); return;
             case "tap": lock (inputLock) Tap(Pt(q, "x", "y")); Text(s, 200, "text/plain", "ok"); return;
@@ -346,6 +347,14 @@ static class Helper
         string[] old = Directory.GetFiles(dir, "*.png");
         Array.Sort(old);
         for (int i = 0; i < old.Length - 40; i++) File.Delete(old[i]);
+    }
+
+    // 오류 제보 구글 폼을 평소 쓰는 브라우저로 연다 (다른 주소는 열지 않는다)
+    static void OpenForm(string url)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(url, @"\Ahttps://(forms\.gle/[\w-]+|docs\.google\.com/forms/d/e/[\w-]+/viewform(\?usp=[\w-]+)?)\z"))
+            throw new ApiError(400, "열 수 없는 주소입니다.");
+        System.Diagnostics.Process.Start(url);
     }
 
     // ───────── 윈도우 알림 ─────────

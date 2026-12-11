@@ -31,7 +31,14 @@
     <p class="meta">시작하면 게임 창이 앞으로 오고 마우스를 대신 움직입니다. 다른 창을 앞으로 꺼내면 잠시 멈췄다가, 게임 창으로 돌아가면 이어서 합니다. 생각 시간은 아래 분석 칸의 값을 씁니다.</p>`;
   document.querySelector('.side').prepend(sec);
 
-  const status = (t) => { $('auStatus').textContent = t; };
+  // 오류 제보용 기록
+  const rep = window.FloatReport;
+  let lastBlob = null, lastText = '';
+  const status = (t) => { $('auStatus').textContent = t; if (t !== lastText) rep.log('상태: ' + t); lastText = t; };
+  const grab = async () => { const b = await (await call('capture')).blob(); lastBlob = b; rep.shot('recent', b, ''); return b; };
+  const tapNote = (what) => { rep.log(what); rep.shot('tap', lastBlob, what); };
+  const at = (p) => p.map((v) => v.toFixed(3)).join(',');
+  rep.openForm = (url) => call('open', { url });
   for (const [id, k] of [['auSize', 'size'], ['auInput', 'input']]) {
     if ([...$(id).options].some((o) => o.value === saved[k])) $(id).value = saved[k];
     $(id).onchange = () => { saved[k] = $(id).value; save(); };
@@ -106,11 +113,11 @@
   }
 
   const api = {
-    async capture() { return (await imageFromBlob(await (await call('capture')).blob())).data; },
-    tap: ([x, y]) => call('tap', { x, y }),
-    drag: ([x, y], [x2, y2]) => call('drag', { x, y, x2, y2 }),
+    async capture() { return (await imageFromBlob(await grab())).data; },
+    tap: ([x, y]) => { tapNote('누름 ' + at([x, y])); return call('tap', { x, y }); },
+    drag: ([x, y], [x2, y2]) => { tapNote('끌기 ' + at([x, y]) + ' → ' + at([x2, y2])); return call('drag', { x, y, x2, y2 }); },
     park: () => call('park').catch((e) => { if (e.code !== 409) throw e; }),
-    debug: (tag, text) => call('debug', { tag, text: text.slice(0, 600) }).catch(() => {}), // 실패한 화면을 autoplay/debug에 저장
+    debug: (tag, text) => { rep.log(tag + ': ' + text); rep.shot('fail', lastBlob, tag + ': ' + text); return call('debug', { tag, text: text.slice(0, 600) }).catch(() => {}); }, // 실패한 화면을 autoplay/debug에 저장
     alarm: async (title, text) => { status('🔔 ' + text); await alarm(title, text); }, // 실패해도 대국은 계속
     sleep: (ms) => call('sleep', { ms }), // 가려진 창의 setTimeout은 느려지므로 도우미에게 맡긴다
     think,
@@ -126,12 +133,12 @@
     presets: () => PRESET_SIZES.flatMap((s) => (presetBySize[s] || []).concat((BUILTIN_PRESETS[s] || []).map((code) => ({ code })))).map(presetPos).filter(Boolean),
     opts: () => ({ input: $('auInput').value, next: $('auNext').checked, water: water() }),
     status,
-    seen(pos) { // 판을 알아보는 즉시 화면의 판 크기와 말을 맞춘다 (판 편집 중이었으면 대국 진행으로)
+    seen(pos) { rep.log('새 판 ' + E.toCode(pos)); // 판을 알아보는 즉시 화면의 판 크기와 말을 맞춘다 (판 편집 중이었으면 대국 진행으로)
       stopThinking(); state.mode = 'play'; state.history = []; state.lastMove = null; state.unsure = new Set();
       state.pos = E.clonePos(pos); state.sel = null; state.result = null;
       render();
     },
-    chosen(pos, m, r) { // 화면에도 같은 판과 추천 수를 보여 준다
+    chosen(pos, m, r) { rep.log('수 ' + E.moveText(pos, m) + ' / ' + E.toCode(pos)); // 화면에도 같은 판과 추천 수를 보여 준다
       stopThinking(); state.mode = 'play'; state.history = []; state.lastMove = null; state.unsure = new Set();
       state.pos = E.clonePos(pos); state.sel = null;
       state.result = Object.assign({}, r, { best: m, pos, forKey: E.keyOf(pos) });
@@ -153,7 +160,7 @@
   // 게임 창이 앞으로 안 나왔으면 바로 포기하지 않고, 사용자가 게임 창을 누를 때까지 15초 기다린다
   async function captureWait() {
     for (let i = 0; ; i++) {
-      try { return await (await call('capture')).blob(); }
+      try { return await grab(); }
       catch (e) {
         if (e.code !== 409 || i >= 30) throw e;
         status('게임 창을 한 번 눌러 주세요. 자동으로 이어집니다. (' + Math.ceil((30 - i) / 2) + '초)');
@@ -209,6 +216,11 @@
     } catch (e) { setRecogMsg('err', ''); status(e.message); $('auStatus').scrollIntoView({ block: 'nearest' }); call('stop').catch(() => {}); }
     ui(false);
   };
+
+  rep.extra(() => {
+    const set = Object.assign({}, saved); delete set.title; // 창 이름은 넣지 않는다
+    return { app: 'auto', settings: set, player: last ? { games: last.games, played: !!last.played, tries: last.tries, before: last.ctx && last.ctx.before ? E.toCode(last.ctx.before) : null, after: last.ctx && last.ctx.after ? E.toCode(last.ctx.after) : null } : null };
+  });
 
   // 살아 있음을 알리고, F8로 멈췄는지 확인
   setInterval(async () => {

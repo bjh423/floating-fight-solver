@@ -1,0 +1,20 @@
+// 오류 제보 파일 시험:  node dev/test-report.js
+const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
+const F = require('../report.js');
+let ok = 0, bad = 0;
+const t = (c, m) => { if (c) ok++; else { bad++; console.log('실패:', m); } };
+const files = [{ name: 'report.json', bytes: new TextEncoder().encode('{"글":"가나다"}') }, { name: 'screen-01.webp', bytes: new Uint8Array(70000).map((_, i) => i * 7) }, { name: '빈.txt', bytes: new Uint8Array(0) }];
+const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rep-')), 'a.zip');
+fs.writeFileSync(f, F.zip(files));
+const r = cp.spawnSync('python', ['-I', '-c', "import zipfile,sys,hashlib;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None\nfor n in z.namelist(): print(ascii(n),hashlib.md5(z.read(n)).hexdigest())", f], { encoding: 'utf8' });
+const lines = (r.stdout || '').trim().split(/\r?\n/);
+t(r.status === 0 && lines.length === 3, 'zip 열기 ' + r.stderr);
+files.forEach((x, i) => t((lines[i] || '').endsWith(require('crypto').createHash('md5').update(x.bytes).digest('hex')), x.name));
+t(F.autoMasks(1097, 617).length === 2, '게임 화면이면 이름표를 가림');
+const m = F.autoMasks(1600, 940); t(m && m[0][1] > 0.745 && m[0][1] + m[0][3] < 1, '제목줄이 붙은 화면');
+t(F.autoMasks(1920, 1200) !== undefined && F.autoMasks(1000, 1000) === null, '모르는 화면은 null');
+for (let i = 0; i < 50; i++) F.shot('tap', { i }, 'x');
+const same = {}; F.shot('recog', same, 'a'); F.shot('fail', same, 'b');
+const c = F.collect();
+t(c.length === 9 && c.filter((x) => x.src === same).length === 1 && c.find((x) => x.src === same).note === 'a | b', '화면 개수 제한·중복 제거 ' + c.length);
+console.log(`통과 ${ok} / 실패 ${bad}`); process.exit(bad ? 1 : 0);

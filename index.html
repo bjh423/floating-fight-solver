@@ -12,7 +12,7 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: "Pretendard", "Malgun Gothic", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
-  header { padding: 14px 20px; background: linear-gradient(90deg, #3aa0d8, #6fc6e8); color: #fff; }
+  header { position: relative; padding: 14px 130px 14px 20px; background: linear-gradient(90deg, #3aa0d8, #6fc6e8); color: #fff; }
   header h1 { margin: 0; font-size: 20px; }
   header p { margin: 4px 0 0; font-size: 13px; opacity: .9; }
   main { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(320px, 420px); gap: 16px; padding: 16px; max-width: 1200px; margin: 0 auto; }
@@ -148,6 +148,7 @@
 </head>
 <body>
 <header>
+  <button id="btnReport" style="position:absolute;right:16px;top:14px" title="문제가 생긴 화면과 기록을 파일로 저장해 구글 폼으로 보냅니다">🐞 오류 제보</button>
   <h1>🌊 둥실둥실 파이트 — 승리 수 탐색기</h1>
   <p>현재 판을 입력하면 이기는 수(강제 승리 수순)를 찾아 줍니다. 규칙은 동물장기와 같은 구조 · 파랑 = 나(→ 오른쪽 끝 열이 목표) · 주황 = 상대(← 왼쪽 끝 열이 목표)</p>
 </header>
@@ -233,6 +234,7 @@
 
 <script src="engine.js"></script>
 <script src="recognize.js?v=6"></script>
+<script src="report.js?v=1"></script>
 <script>
 'use strict';
 const E = window.FloatEngine;
@@ -979,6 +981,7 @@ function calibCandidates(sz, img) {
 // 지정된 판 영역(크기별)으로 모두 읽어 보고, 가장 확신도가 높은 크기를 고른다
 function processImage(img) {
   if (drag) endDrag(null, true);
+  FloatReport.shot('recog', img.canvas, '화면 인식');
   state.recog = { img: img.data, canvas: img.canvas, rec: null, size: null, learnable: false };
   $('btnRecogAdjust').disabled = false;
   // 처음에는 영역 지정 창을 띄워 기본 위치가 맞는지 확인받는다 (게임 창만 캡처했다면 그대로 확인만 누르면 됨)
@@ -1001,6 +1004,7 @@ function processImage(img) {
 
 function applyRecognition(rec) {
   const sz = rec.rows + 'x' + rec.cols;
+  FloatReport.log('인식 ' + sz + ' ' + rec.board.join(',') + ' / ' + rec.conf.map((x) => x.toFixed(2)).join(' '));
   state.recog.rec = rec; state.recog.size = sz;
   const list = presetBySize[sz] || [];
   const cands = list.map((pr, i) => { const p = presetPos(pr); return p ? { id: i, board: p.board } : null; }).filter(Boolean);
@@ -1202,6 +1206,7 @@ $('btnRecogFile').onclick = () => $('recogFile').click();
 $('recogFile').onchange = (e) => { const f = e.target.files && e.target.files[0]; if (f) recognizeBlob(f); e.target.value = ''; };
 $('btnRecogAdjust').onclick = () => openCalib(false);
 document.addEventListener('paste', (e) => {
+  if (document.querySelector('.modal')) return; // 창이 떠 있으면 뒤의 판을 건드리지 않는다
   if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName) && document.activeElement.type !== 'file') return;
   const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((it) => it.type.startsWith('image/'));
   if (!item) return;
@@ -1214,6 +1219,7 @@ document.addEventListener('drop', (e) => {
   document.body.classList.remove('dropzone', 'over');
   if (!e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
   e.preventDefault(); // 이미지가 아닌 파일을 놓아도 페이지가 그 파일로 넘어가지 않도록
+  if (document.querySelector('.modal')) return;
   const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/'));
   if (f) recognizeBlob(f);
   else setRecogMsg('err', '이미지 파일만 인식할 수 있어요.');
@@ -1231,6 +1237,19 @@ document.addEventListener('keydown', (e) => {
   if (v === undefined) return;
   state.brush = v; renderPalette();
 });
+
+// 오류 제보에 함께 넣을 정보 (개인정보 없음: 판·설정만)
+FloatReport.info(() => {
+  const rc = state.recog, rec = rc && rc.rec;
+  return {
+    app: 'web', mode: state.mode, board: E.toCode(state.pos), moves: state.history.length,
+    recognized: rec ? { size: rc.size, board: rec.board, conf: rec.conf, fitScore: rec.fitScore } : null,
+    calib: recogStore.calib, samples: recogStore.samples.length,
+    presets: PRESET_SIZES.flatMap((s) => (presetBySize[s] || []).map((x) => x.code)).filter(Boolean),
+    browser: navigator.userAgent,
+  };
+});
+$('btnReport').onclick = () => FloatReport.open();
 
 renderPalette();
 render();

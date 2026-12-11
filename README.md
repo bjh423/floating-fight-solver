@@ -93,3 +93,6 @@ dev/         ── 여기부터 개발용 (일반 사용자는 필요 없음) �
 
 ## 🤖 자동 플레이 (윈도우 전용)
 화면을 보고 마우스로 대신 두는 프로그램. [내려받기](https://github.com/bjh423/floating-fight-solver/releases/latest/download/floating-fight-autoplay.zip) · [사용법](autoplay/README.md)
+
+## 🐞 오류 제보
+화면 오른쪽 위 **🐞 오류 제보** → 화면 확인 → 저장된 zip 파일을 열린 구글 폼에 올린다 (구글 로그인 필요, 제출하면 구글 계정의 이름·이메일·사진이 제작자에게 전달됨). 저절로 전송되는 것은 없고, 화면 속 이름표는 자동으로 가린다.

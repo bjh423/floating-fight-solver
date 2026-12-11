@@ -6,7 +6,7 @@ import os, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLDER = '둥실둥실파이트_탐색기'
-FILES = ['index.html', 'engine.js', 'recognize.js', '사용방법.pdf']
+FILES = ['index.html', 'engine.js', 'recognize.js', 'report.js', '사용방법.pdf']
 README = '''둥실둥실 파이트 승리 수 탐색기
 ================================
 
@@ -22,6 +22,7 @@ README = '''둥실둥실 파이트 승리 수 탐색기
   index.html       ← 이것을 여세요 (프로그램 화면)
   engine.js        프로그램 부품 (지우지 마세요, index.html과 같은 폴더에 있어야 함)
   recognize.js     프로그램 부품 (지우지 마세요, index.html과 같은 폴더에 있어야 함)
+  report.js        프로그램 부품 (지우지 마세요, index.html과 같은 폴더에 있어야 함)
   사용방법.pdf     사용 안내 (2쪽)
 
 ※ 프리셋·학습·영역 설정은 브라우저에 저장됩니다.
@@ -43,7 +44,7 @@ def main():
             print(f'  {i.filename}  ({i.file_size:,} B)')
 
 AUTO_FOLDER = '둥실둥실파이트_자동플레이'
-AUTO_FILES = ['index.html', 'engine.js', 'recognize.js', 'autoplay/FloatAutoPlay.exe', 'autoplay/auto-core.js', 'autoplay/auto.js',
+AUTO_FILES = ['index.html', 'engine.js', 'recognize.js', 'report.js', 'autoplay/FloatAutoPlay.exe', 'autoplay/auto-core.js', 'autoplay/auto.js',
               'autoplay/README.md', 'autoplay/Helper.cs', 'autoplay/build.bat']
 AUTO_README = '''둥실둥실 파이트 자동 플레이 (윈도우 전용)
 ================================

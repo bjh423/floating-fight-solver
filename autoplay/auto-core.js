@@ -633,7 +633,7 @@
       this.tries = key === this.lastKey && res.how !== 'next' ? this.tries + 1 : 0;
       this.lastKey = key;
       const methods = METHODS[api.opts().input] || METHODS.auto;
-      if (this.tries >= methods.length * 2) throw new Error('수를 눌렀지만 게임에서 움직이지 않아 멈췄어요. 조작 방식을 바꾸거나 게임이 관리자 권한으로 실행 중인지 확인해 주세요.');
+      if (this.tries >= methods.length * 2) throw new Error('수를 눌렀지만 게임에서 움직이지 않아 멈췄어요. 게임 창 크기가 바뀌지 않았는지, 게임이 관리자 권한으로 실행 중인지 확인해 주세요.');
 
       let m;
       if (this.chosen && this.chosen.key === key && res.how !== 'next') m = this.chosen.m;

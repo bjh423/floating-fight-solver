@@ -14,7 +14,6 @@
   body { margin: 0; font-family: "Pretendard", "Malgun Gothic", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
   header { position: relative; padding: 14px 130px 14px 20px; background: linear-gradient(90deg, #3aa0d8, #6fc6e8); color: #fff; }
   header h1 { margin: 0; font-size: 20px; }
-  header p { margin: 4px 0 0; font-size: 13px; opacity: .9; }
   main { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(320px, 420px); gap: 16px; padding: 16px; max-width: 1200px; margin: 0 auto; }
   @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
@@ -150,7 +149,6 @@
 <header>
   <button id="btnReport" style="position:absolute;right:16px;top:14px" title="문제가 생긴 화면과 기록을 파일로 저장해 구글 폼으로 보냅니다">🐞 오류 제보</button>
   <h1>🌊 둥실둥실 파이트 — 승리 수 탐색기</h1>
-  <p>현재 판을 입력하면 이기는 수(강제 승리 수순)를 찾아 줍니다. 규칙은 동물장기와 같은 구조 · 파랑 = 나(→ 오른쪽 끝 열이 목표) · 주황 = 상대(← 왼쪽 끝 열이 목표)</p>
 </header>
 <main>
   <section class="panel">
@@ -173,13 +171,12 @@
         <button class="primary" id="btnRecogMenu" aria-haspopup="true" aria-expanded="false" title="게임 화면을 읽어 판을 자동으로 맞춥니다">📷 화면 인식 <span class="caret">▾</span></button>
         <div class="menu" id="recogMenu" role="menu" hidden>
           <button id="btnRecog" role="menuitem" title="게임 화면(창)을 캡처해서 판을 자동으로 읽습니다">📷 화면 캡처로 인식</button>
-          <button id="btnRecogFile" role="menuitem" title="스크린샷 파일로 인식">🖼️ 이미지 파일로 인식</button>
           <button id="btnRecogAdjust" role="menuitem" title="판 영역 다시 지정 / 인식 결과 확인" disabled>🔧 인식 영역 조정</button>
           <button id="btnLearn" role="menuitem" title="지금 판(고친 결과)을 정답으로 기억해서 다음 인식을 더 정확하게" disabled>🧠 이 판으로 학습</button>
           <div class="meta menu-hint">💡 컴퓨터가 느려지면 화면 캡처 대신: 게임 창에서 <b>Alt+PrtSc</b> → 여기서 <b>Ctrl+V</b>. 이미지 파일을 끌어다 놓아도 됩니다.</div>
         </div>
       </div>
-      <input type="file" id="recogFile" accept="image/*" hidden>
+      <button class="primary" id="btnNewGame" title="한 판이 끝나고 새 판이 시작되면 누르세요. 게임 화면을 찍어 새 판을 바로 읽습니다">🆕 새 게임 시작</button>
     </div>
     <div id="recogMsg"></div>
     <div id="lastMove"></div>
@@ -882,7 +879,7 @@ const R = window.FloatRecog;
 const RECOG_KEY = 'floating-fight-solver.recog';
 const UNSURE_CONF = 0.6;
 let recogStore = loadRecog();       // { calib: { '3x4': { quad: [[x,y]×4] } }, samples: [{ f, v }] }
-let captureStream = null, captureVideo = null;
+let captureStream = null, captureVideo = null, capturing = false;
 
 function loadRecog() {
   try {
@@ -945,11 +942,12 @@ function endCapture() {
 
 async function captureScreen() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-    setRecogMsg('err', '이 브라우저에서는 화면 캡처를 쓸 수 없어요. 스크린샷을 <b>Ctrl+V</b>로 붙여넣거나 “🖼️ 이미지로 인식”을 쓰세요.');
+    setRecogMsg('err', '이 브라우저에서는 화면 캡처를 쓸 수 없어요. 스크린샷을 <b>Ctrl+V</b>로 붙여넣거나 이미지 파일을 끌어다 놓으세요.');
     return;
   }
+  if (capturing || captureStream) return; // 이미 고르는 중 (공유 창이 떠 있는 동안 버튼을 또 눌러도 무시)
+  capturing = true; $('btnNewGame').disabled = true;
   try {
-    if (captureStream) return; // 이미 고르는 중
     setRecogMsg('warn', '공유할 화면에서 <b>게임 창</b>을 골라 주세요. 한 장만 찍고 공유는 바로 끝납니다.');
     captureStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 3, max: 5 } }, audio: false });
     let img;
@@ -957,7 +955,7 @@ async function captureScreen() {
     processImage(img);
   } catch (e) {
     setRecogMsg('err', e && e.name === 'NotAllowedError' ? '화면 공유가 취소되었어요.' : '화면 캡처 실패: ' + String(e && e.message || e).replace(/[<>&]/g, ''));
-  }
+  } finally { capturing = false; $('btnNewGame').disabled = false; }
 }
 
 async function recognizeBlob(blob) {
@@ -1196,14 +1194,15 @@ function setRecogMenu(open) {
   $('recogMenu').hidden = !open;
   $('btnRecogMenu').setAttribute('aria-expanded', String(open));
 }
-$('btnRecogMenu').onclick = (e) => { e.stopPropagation(); setRecogMenu($('recogMenu').hidden); };
+$('btnRecogMenu').onclick = (e) => { e.stopPropagation(); const open = $('recogMenu').hidden; document.dispatchEvent(new CustomEvent('menu-open', { detail: 'recog' })); setRecogMenu(open); };
+document.addEventListener('menu-open', (e) => { if (e.detail !== 'recog') setRecogMenu(false); }); // 다른 메뉴가 열리면 닫는다
 $('recogMenu').addEventListener('click', (e) => { if (e.target.closest('button')) setRecogMenu(false); });
 document.addEventListener('click', (e) => { if (!$('recogMenu').hidden && !$('recogMenuWrap').contains(e.target)) setRecogMenu(false); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('recogMenu').hidden) setRecogMenu(false); });
 
 $('btnRecog').onclick = captureScreen;
-$('btnRecogFile').onclick = () => $('recogFile').click();
-$('recogFile').onchange = (e) => { const f = e.target.files && e.target.files[0]; if (f) recognizeBlob(f); e.target.value = ''; };
+// 새 게임 시작: 메뉴를 열지 않고 바로 화면을 찍어 새 판을 읽는다 (자동 플레이 프로그램에서는 그쪽 캡처를 쓴다)
+$('btnNewGame').onclick = () => $('btnRecog').onclick();
 $('btnRecogAdjust').onclick = () => openCalib(false);
 document.addEventListener('paste', (e) => {
   if (document.querySelector('.modal')) return; // 창이 떠 있으면 뒤의 판을 건드리지 않는다

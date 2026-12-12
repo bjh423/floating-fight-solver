@@ -21,11 +21,19 @@
     <div class="row"><label style="flex:1">게임 창 <select id="auWin" style="max-width:300px"></select></label><button id="auRefresh" title="창 목록 새로 고침">🔄</button></div>
     <div class="row">
       <label>판 크기 <select id="auSize"><option value="auto">자동</option><option value="3x4">3×4</option><option value="4x4">4×4</option></select></label>
-      <label>조작 방식 <select id="auInput"><option value="auto">자동</option><option value="click">클릭 두 번</option><option value="drag">드래그</option></select></label>
       <button id="auCalib" title="게임 창을 캡처해서 판 영역이 맞는지 확인">🔧 영역 확인</button>
     </div>
     <div class="row"><label><input type="checkbox" id="auNext" checked> <b>다음 스테이지 진행</b></label><label>피로도 <input type="number" id="auWater" min="20" max="999" step="1" value="20" style="width:70px"> 이상일 때 반복</label></div>
-    <div class="row">프리셋에 없는 판이 나오면 <label><input type="checkbox" id="auSound" checked> 🔊 소리 알람</label><label><input type="checkbox" id="auToast" checked> 🔔 윈도우 알림</label><button id="auAlarmTest">시험</button></div>
+    <div class="row">신규 배열
+      <div class="dropdown" id="auAlarmWrap">
+        <button id="auAlarmBtn" aria-haspopup="true" aria-expanded="false" title="프리셋에 없는 새 배치가 나오면 알립니다">🔔 알림 <span id="auAlarmState"></span> <span class="caret">▾</span></button>
+        <div class="menu" id="auAlarmMenu" hidden>
+          <label><input type="checkbox" id="auSound" checked> 🔊 소리 알람</label>
+          <label><input type="checkbox" id="auToast" checked> 🔔 윈도우 알림</label>
+          <button id="auAlarmTest">🔈 알람 시험</button>
+        </div>
+      </div>
+    </div>
     <div class="row"><button class="primary" id="auStart">▶ 자동 플레이 시작</button><button id="auStop" disabled>■ 정지</button><b>긴급 정지: F8</b></div>
     <div class="status" id="auStatus">게임에서 판을 시작해 둔 뒤 게임 창을 고르고 시작하세요.</div>
     <p class="meta">시작하면 게임 창이 앞으로 오고 마우스를 대신 움직입니다. 다른 창을 앞으로 꺼내면 잠시 멈췄다가, 게임 창으로 돌아가면 이어서 합니다. 생각 시간은 아래 분석 칸의 값을 씁니다.</p>`;
@@ -39,7 +47,7 @@
   const tapNote = (what) => { rep.log(what); rep.shot('tap', lastBlob, what); };
   const at = (p) => p.map((v) => v.toFixed(3)).join(',');
   rep.openForm = (url) => call('open', { url });
-  for (const [id, k] of [['auSize', 'size'], ['auInput', 'input']]) {
+  for (const [id, k] of [['auSize', 'size']]) {
     if ([...$(id).options].some((o) => o.value === saved[k])) $(id).value = saved[k];
     $(id).onchange = () => { saved[k] = $(id).value; save(); };
   }
@@ -53,8 +61,19 @@
   nextUi();
   for (const [id, k] of [['auSound', 'sound'], ['auToast', 'toast']]) {
     $(id).checked = saved[k] !== false;
-    $(id).onchange = () => { saved[k] = $(id).checked; save(); };
+    $(id).onchange = () => { saved[k] = $(id).checked; save(); alarmLabel(); };
   }
+  function alarmLabel() {
+    const s = $('auSound').checked, t = $('auToast').checked;
+    $('auAlarmState').textContent = s && t ? '켜짐' : s ? '소리만' : t ? '윈도우만' : '꺼짐';
+  }
+  alarmLabel();
+  // 알림 메뉴: 버튼으로 열고, 바깥을 누르거나 Esc면 닫는다
+  const alarmMenu = (open) => { $('auAlarmMenu').hidden = !open; $('auAlarmBtn').setAttribute('aria-expanded', String(open)); };
+  $('auAlarmBtn').onclick = (e) => { e.stopPropagation(); const open = $('auAlarmMenu').hidden; document.dispatchEvent(new CustomEvent('menu-open', { detail: 'alarm' })); alarmMenu(open); };
+  document.addEventListener('menu-open', (e) => { if (e.detail !== 'alarm') alarmMenu(false); });
+  document.addEventListener('click', (e) => { if (!$('auAlarmMenu').hidden && !$('auAlarmWrap').contains(e.target)) alarmMenu(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('auAlarmMenu').hidden && !document.querySelector('.modal')) alarmMenu(false); });
   // 알람: 켜 둔 것만 (소리는 이 화면에서, 윈도우 알림은 도우미가 소리 없이 띄운다)
   let audio = null;
   function beep() {
@@ -131,7 +150,8 @@
     samples: () => recogStore.samples,
     // 내 프리셋 + 기본 프리셋
     presets: () => PRESET_SIZES.flatMap((s) => (presetBySize[s] || []).concat((BUILTIN_PRESETS[s] || []).map((code) => ({ code })))).map(presetPos).filter(Boolean),
-    opts: () => ({ input: $('auInput').value, next: $('auNext').checked, water: water() }),
+    opts: () => ({ input: 'click', // 조작은 항상 클릭 두 번
+      next: $('auNext').checked, water: water() }),
     status,
     seen(pos) { rep.log('새 판 ' + E.toCode(pos)); // 판을 알아보는 즉시 화면의 판 크기와 말을 맞춘다 (판 편집 중이었으면 대국 진행으로)
       stopThinking(); state.mode = 'play'; state.history = []; state.lastMove = null; state.unsure = new Set();
@@ -149,7 +169,7 @@
 
   let player = null, last = null;
   function ui(on) {
-    $('btnRecog').disabled = on; $('auStart').disabled = on; $('auCalib').disabled = on; $('auStop').disabled = !on;
+    $('btnRecog').disabled = on; $('btnNewGame').disabled = on; $('auStart').disabled = on; $('auCalib').disabled = on; $('auStop').disabled = !on;
     for (const id of ['auWin', 'auRefresh', 'auSize']) $(id).disabled = on;
   }
   async function arm() {

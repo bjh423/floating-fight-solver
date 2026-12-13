@@ -110,6 +110,26 @@ for (const [f, old, now] of [
   const w = A.resolve(rec, hs, { before: p, after: E.fromCode(now) }, []);
   ok(w.how === 'wait', f + ' 내 수를 둔 직후의 판이면 기다림 ' + w.how);
 }
+// 1-3g) 내 손패 4개: 4번째 아이콘이 가운데(시계 쪽)까지 넘어와 손패를 못 읽던 화면 → ▲ 표시로 하나씩 읽는다
+{
+  const img = loadImage(path.join(__dirname, 'samples/run-141621.png'));
+  if (!img) console.log('(건너뜀) run-141621.png');
+  else {
+    const hs = A.scanHands(img, A.gameFrame(img));
+    ok(hs.slots === 4, '▲ 표시 4개 ' + hs.slots);
+    const z = A.resolve(R.recognize(img, R.DEFAULT_CALIB['3x4'], 3, 4, []), hs, null, []);
+    ok(z.pos && E.toCode(z.pos) === '3x4:.D.l/.L.w/....:WDTT:-:0', `손패 4개 화면 → ${z.pos ? E.toCode(z.pos) : z.why}`);
+  }
+}
+// 1-3h) 내 수가 두어지지 않은 채 상대가 둔 화면: 앞 캐릭터에 가려 주인을 못 가리는 칸(B1)은 직전 국면으로 정한다
+{
+  const img = loadImage(path.join(__dirname, 'samples/run-131009.png'));
+  if (!img) console.log('(건너뜀) run-131009.png');
+  else {
+    const z = A.resolve(R.recognize(img, R.DEFAULT_CALIB['3x4'], 3, 4, []), A.scanHands(img, A.gameFrame(img)), { before: E.fromCode('3x4:.t.d/.WDl/.L..:W:T:0'), after: null }, []);
+    ok(z.how === 'skip' && E.toCode(z.pos) === '3x4:.t.d/.WD./.L.l:W:T:0', `차례가 넘어간 화면 → ${z.pos ? z.how + ' ' + E.toCode(z.pos) : z.why}`);
+  }
+}
 // 1-3f) 확신 56%인 칸 때문에 거북이가 3개로 읽혀 '손에 든 동료를 확인하지 못했어요'만 되풀이하던 첫 화면
 {
   const img = loadImage(path.join(__dirname, 'samples/run-124637.png'));

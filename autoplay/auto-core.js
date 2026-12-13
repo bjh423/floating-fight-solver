@@ -327,6 +327,51 @@
       const side = sx / area < GW / 2 ? 0 : 1, cur = out[side][h];
       if (!cur || area > cur.area) out[side][h] = { area, x: frame.x + sx / area * s, y: frame.y + (sy / area + y0) * frame.h / 590 };
     }
+    // 내 손패는 아이콘마다 위에 ▲ 표시가 있다 → 표시마다 아래 아이콘의 모자 색을 세면 개수까지 정확히 안다
+    // (가운데 시계 쪽으로 넘어가는 4번째 이후 아이콘도 읽힌다)
+    const slots = handSlots(img, frame);
+    // 기존 방법으로 본 내 손패 종류를 ▲ 쪽이 모두 설명할 때만 쓴다 (▲ 하나가 가려졌을 수 있음)
+    if (slots.length && [0, 1, 2].every((h) => !out[0][h] || slots.some((sl) => sl.h === h))) {
+      out[0] = [null, null, null];
+      for (const sl of slots) {
+        const cur = out[0][sl.h];
+        if (cur) { cur.count++; cur.area += sl.area; } else out[0][sl.h] = { area: sl.area, x: sl.x, y: sl.y, count: 1 };
+      }
+      out.slots = slots.length;
+    }
+    return out;
+  }
+  // ▲ 표시(노랑) 찾기 → 각 표시 아래 아이콘의 모자 색. 반환 [{ h(손패번호), area, x, y }]
+  function handSlots(img, frame) {
+    const s = frame.w / 1050, at = (X, Y) => {
+      const px = Math.round(frame.x + X * s), py = Math.round(frame.y + Y * frame.h / 590);
+      if (px < 0 || py < 0 || px >= img.width || py >= img.height) return null;
+      const i = (py * img.width + px) * 4;
+      return [img.data[i], img.data[i + 1], img.data[i + 2]];
+    };
+    const runs = [];
+    let run = null;
+    for (let X = 0; X < 600; X++) {
+      let n = 0;
+      for (let Y = 480; Y < 505; Y++) { const p = at(X, Y); if (p && p[0] > 235 && p[1] > 180 && p[1] < 235 && p[2] > 25 && p[2] < 150) n++; }
+      if (n >= 2) { if (!run) run = { a: X, b: X }; run.b = X; }
+      else if (run) { runs.push(run); run = null; }
+    }
+    if (run) runs.push(run);
+    const out = [];
+    for (const r of runs) {
+      if (r.b - r.a < 6 || r.b - r.a > 30) return []; // ▲ 하나의 폭이 아니면(겹침·가림 등) 개수를 믿을 수 없다
+      const cx = (r.a + r.b) / 2, cnt = [0, 0, 0], sum = [[0, 0], [0, 0], [0, 0]];
+      for (let X = cx - 32; X <= cx + 32; X++) for (let Y = 508; Y < 560; Y++) {
+        const p = at(X, Y); if (!p) continue;
+        const h = HAND_CLASS.indexOf(R.hatClass(p[0], p[1], p[2]));
+        if (h >= 0) { cnt[h]++; sum[h][0] += X; sum[h][1] += Y; }
+      }
+      const h = cnt.indexOf(Math.max(...cnt));
+      // 한 가지 색이 뚜렷해야 한다. 하나라도 애매하면 개수를 믿을 수 없으므로 이 방법을 쓰지 않는다
+      if (cnt[h] < 300 || cnt[h] < 2 * (cnt[0] + cnt[1] + cnt[2] - cnt[h])) return [];
+      out.push({ h, area: cnt[h], x: frame.x + sum[h][0] / cnt[h] * s, y: frame.y + sum[h][1] / cnt[h] * frame.h / 590 });
+    }
     return out;
   }
 
@@ -336,6 +381,12 @@
     for (let h = 0; h < 3; h++) {
       const n = 2 - board.filter((v) => v && (E.kind(v) === E.GOLD ? E.TURTLE : E.kind(v)) === E.HAND_TYPES[h]).length;
       if (n < 0) return null;                  // 3개 이상 보이면 잘못 읽은 것
+      if (seen.slots) { // ▲ 표시로 내 손패를 정확히 셌다 → 나머지는 상대 손
+        const m = seen[0][h] ? seen[0][h].count : 0;
+        if (m > n) return null;
+        hand[0][h] = m; hand[1][h] = n - m;
+        continue;
+      }
       if (n === 0) continue;
       const a = seen[0][h] ? seen[0][h].area : 0, b = seen[1][h] ? seen[1][h].area : 0;
       if (!a && !b) return null;               // 없어진 말을 찾지 못함
@@ -389,22 +440,31 @@
   /**
    * 읽은 화면 → 국면.
    * ctx.before = 내가 마지막으로 둔 국면(두기 전), ctx.after = 둔 뒤 국면(끝난 판이면 null)
-   * 반환 { pos, how: 'same'(아직 안 둬짐) | 'wait'(내 수는 두어졌고 상대가 아직) | 'next'(상대가 응수) | 'fresh'(처음부터 읽음) } 또는 { why }
+   * 반환 { pos, how: 'same'(아직 안 둬짐) | 'wait'(내 수는 두어졌고 상대가 아직) | 'next'(상대가 응수) | 'skip'(내 수 없이 차례가 넘어가 상대가 둠) | 'fresh'(처음부터 읽음) } 또는 { why }
    */
   function resolve(rec, seen, ctx, presets) {
-    const cands = [];
-    if (ctx && ctx.before && ctx.before.rows === rec.rows && ctx.before.cols === rec.cols) {
-      cands.push({ pos: ctx.before, how: 'same' });
-      if (ctx.after) cands.push({ pos: ctx.after, how: 'wait' }); // 내 수는 두어졌지만 상대가 아직 안 둠
-      if (ctx.after) for (const m of E.legalMoves(ctx.after)) cands.push({ pos: E.applyMove(ctx.after, m), how: 'next' });
-    }
-    if (cands.length) {
+    // 후보 국면 가운데 화면과 확실히 맞는 것을 고른다
+    const pick = (cands, strict) => {
+      if (!cands.length) return null;
       for (const c of cands) c.fit = boardFit(rec, c.pos.board);
       cands.sort((a, b) => b.fit.log - a.fit.log);
       const top = cands[0], second = cands.find((c) => !sameBoard(c.pos.board, top.pos.board));
       const gap = second ? top.fit.log - second.fit.log : 99;
       // 또렷하게 읽힌 칸이 다르면 그 국면이 아니다 (상대가 한 수 둔 판을 옛 판으로 착각하지 않도록)
-      if (top.fit.sure < 0.75 && ((top.fit.diff <= 1 && top.fit.minP >= 0.12 && gap > 1) || (top.fit.diff <= 2 && top.fit.minP >= 0.02 && gap > 3))) return { pos: top.pos, how: top.how };
+      if (top.fit.sure >= 0.75) return null;
+      if (strict) return top.fit.diff <= 1 && top.fit.minP >= 0.12 && gap > 3 ? top : null;
+      return (top.fit.diff <= 1 && top.fit.minP >= 0.12 && gap > 1) || (top.fit.diff <= 2 && top.fit.minP >= 0.02 && gap > 3) ? top : null;
+    };
+    if (ctx && ctx.before && ctx.before.rows === rec.rows && ctx.before.cols === rec.cols) {
+      const cands = [{ pos: ctx.before, how: 'same' }];
+      if (ctx.after) cands.push({ pos: ctx.after, how: 'wait' }); // 내 수는 두어졌지만 상대가 아직 안 둠
+      if (ctx.after) for (const m of E.legalMoves(ctx.after)) cands.push({ pos: E.applyMove(ctx.after, m), how: 'next' });
+      let top = pick(cands, false);
+      if (!top) { // 내 수가 두어지지 않은 채 차례가 넘어가 상대가 둔 경우(시간 초과 등): 위 후보가 모두 안 맞을 때만, 더 엄격하게
+        const skip = Object.assign({}, ctx.before, { turn: 1 });
+        top = pick(E.legalMoves(skip).map((m) => ({ pos: E.applyMove(skip, m), how: 'skip' })), true);
+      }
+      if (top) return { pos: top.pos, how: top.how };
     }
     let board = rec.board, hand = null;
     const worst = Math.min(...rec.conf);
@@ -631,17 +691,21 @@
       if (res.how === 'fresh') { if (this.newGame || start) this.history = []; this.ctx = null; if (api.seen) api.seen(pos);
         if (this.newGame) await this.checkPreset(pos);
       }
+      if (res.how === 'skip') { // 내 차례가 그냥 지나간 것도 기보에 넣는다 (반복 판정용, 차례 순서 유지)
+        this.history.push(E.hashOf(this.ctx.before), E.hashOf(Object.assign({}, this.ctx.before, { turn: 1 })));
+        this.ctx = { before: pos, after: null };
+      }
       if (res.how === 'next') {
         this.history.push(E.hashOf(this.ctx.before), E.hashOf(this.ctx.after));
         this.ctx = { before: pos, after: null }; // 누르기 전에 중단돼도 같은 응수를 두 번 세지 않도록
       }
-      this.tries = key === this.lastKey && res.how !== 'next' ? this.tries + 1 : 0;
+      this.tries = key === this.lastKey && res.how !== 'next' && res.how !== 'skip' ? this.tries + 1 : 0;
       this.lastKey = key;
       const methods = METHODS[api.opts().input] || METHODS.auto;
       if (this.tries >= methods.length * 2) throw new Error('수를 눌렀지만 게임에서 움직이지 않아 멈췄어요. 게임 창 크기가 바뀌지 않았는지, 게임이 관리자 권한으로 실행 중인지 확인해 주세요.');
 
       let m;
-      if (this.chosen && this.chosen.key === key && res.how !== 'next') m = this.chosen.m;
+      if (this.chosen && this.chosen.key === key && res.how !== 'next' && res.how !== 'skip') m = this.chosen.m;
       else {
         api.status('계산 중…');
         const r = await api.think(pos, this.history.slice());

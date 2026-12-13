@@ -128,12 +128,37 @@ check('4x4 초기 국면 유효', E.validate(init44).length === 0, E.validate(in
   check('금거북이 잡으면 거북이로 손 패', q3.hand[0][2] === 1, q3.hand);
   check('상대 거북이 방향(왼쪽)', E.legalMoves(pos(3, 4, { C2: T | O, A1: L, D3: L | O }, undefined, 1)).some((m) => (m >> 5) === 6 && (m & 31) === 5));
 }
-// ---------- 6. 무승부 3회 반복 ----------
+// ---------- 6. 같은 상황 3회 반복 = 내 패배 ----------
 {
   const p = pos(3, 4, { A2: L, D2: L | O }, undefined, 0);
   const k = E.hashOf(p);
-  check('3회 반복 무승부', E.gameStatus(p, [k, [1, 2], k]).over === true);
+  const st = E.gameStatus(p, [k, [1, 2], k]);
+  check('3회 반복이면 끝나고 내가 짐', st.over === true && st.winner === 1, st);
   check('2회는 진행', E.gameStatus(p, [k]).over === false);
+}
+// ---------- 6b. 확정 승리가 없으면 3회 반복이 되는 수를 피한다 ----------
+{
+  const html = require('fs').readFileSync(require('path').join(__dirname, '../index.html'), 'utf8');
+  const codes = [...html.matchAll(/'(\dx4:[^']+:\d)'/g)].map((x) => x[1]);
+  let tried = 0, avoided = 0, forced = 0, wins = 0;
+  for (const c of codes) {
+    const p = E.fromCode(c), r0 = E.think(p, { timeMs: 250 });
+    if (r0.error || r0.best < 0) continue;
+    if (r0.score > 99000 - 100) { // 확정 승리 수는 반복과 상관없이 그대로 둔다
+      const q = E.hashOf(E.applyMove(p, r0.best)), r = E.think(p, { timeMs: 250, history: [q, [1, 2], q] });
+      if (r.score > 90000) wins++;
+      continue;
+    }
+    tried++;
+    const q = E.hashOf(E.applyMove(p, r0.best));
+    const r1 = E.think(p, { timeMs: 250, history: [q, [1, 2], q] }); // 이 수를 두면 같은 상황 3회째
+    // 3회째 반복은 바로 패배이므로, 둘 수 있는 다른 수가 있으면 (지는 판이라도 더 오래 버티는) 다른 수를 골라야 한다
+    if (r1.best !== r0.best) { avoided++; if (r1.score < -90000) forced++; }
+    else if (E.legalMoves(p).length === 1) avoided++;
+    else console.log('  반복을 피하지 못함', c, E.moveText(p, r0.best), r1.score);
+  }
+  check(`반복(3회째)이 되는 수를 피함 ${avoided}/${tried} (그중 ${forced}개는 어떤 수를 둬도 지는 판)`, tried > 0 && avoided === tried);
+  console.log(`  (확정 승리 판 ${wins}개는 반복 기록이 있어도 승리 유지)`);
 }
 // ---------- 7. 랜덤 국면: 수 생성 vs 참조 구현, 탐색 결과 vs 완전탐색 ----------
 let rs = 12345;

@@ -623,7 +623,10 @@
       // 이미 승부가 난 판(아직 결과 화면 전)이면 손대지 않고 다음 판을 기다린다
       const st = E.gameStatus(pos, []);
       if (st.over) { this.resetGame(); api.status(st.text + ' — 다음 판을 기다리는 중…'); await api.sleep(1000); return; }
-      if (res.how === 'fresh') { this.history = []; this.ctx = null; if (api.seen) api.seen(pos);
+      // 판을 처음부터 다시 읽어도 같은 대국이면 반복 기록(3회 반복 = 패배)은 남긴다. 새 판일 때만 비운다
+      // 프리셋의 시작 배치가 보이면 (멈춘 사이에 새 판이 시작된 경우 등) 새 판으로 본다
+      const start = res.how === 'fresh' && api.presets().some((p) => p.rows === pos.rows && p.cols === pos.cols && E.keyOf(Object.assign({}, p, { turn: 0 })) === key);
+      if (res.how === 'fresh') { if (this.newGame || start) this.history = []; this.ctx = null; if (api.seen) api.seen(pos);
         if (this.newGame) await this.checkPreset(pos);
       }
       if (res.how === 'next') {

@@ -229,7 +229,7 @@
   </div>
 </main>
 
-<script src="engine.js"></script>
+<script src="engine.js?v=2"></script>
 <script src="recognize.js?v=6"></script>
 <script src="report.js?v=1"></script>
 <script>
@@ -399,7 +399,7 @@ function renderStatus() {
     else {
       txt = (p.turn === 0 ? '🔵 나' : '🟠 상대') + '의 차례';
       if (st.text) txt += ' — ' + st.text;
-      if (st.repeat >= 2) txt += ` (같은 상황 ${st.repeat}회째: 한 번 더 나오면 무승부)`;
+      if (st.repeat >= 2) txt += ` (같은 상황 ${st.repeat}회째: 한 번 더 나오면 패배)`;
     }
   }
   el.className = cls;

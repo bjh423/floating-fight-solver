@@ -192,7 +192,7 @@
     if (player) return;
     try { audio = audio || new AudioContext(); audio.resume(); } catch (e) { /* 소리 없이 */ } // 나중에 소리를 낼 수 있게 미리 연다
     const me = player = new A.Player(api);
-    if (last) { me.newGame = last.newGame; me.alarmed = last.alarmed; } // 대국 도중 멈췄다 다시 시작한 것을 새 판으로 보지 않는다
+    if (last) { me.newGame = last.newGame; me.alarmed = last.alarmed; if (!last.newGame) me.history = last.history.slice(); } // 반복 기록도 이어 간다 // 대국 도중 멈췄다 다시 시작한 것을 새 판으로 보지 않는다
     last = me;
     me.allSizes = $('auNext').checked; // 도중에 체크를 풀어도 이 판의 크기 인식은 그대로
     ui(true);

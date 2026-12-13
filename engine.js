@@ -308,7 +308,8 @@
     constructor(p, opts = {}) {
       this.bd = new Board(p);
       const gk = p.rows + 'x' + p.cols;
-      if (gk !== ttGeoKey) { ttFlag.fill(0); ttGeoKey = gk; }
+      // 기보가 있으면 지난 계산의 점수가 지금 반복 상황과 맞지 않을 수 있으므로 치환표를 비운다
+      if (gk !== ttGeoKey || (opts.history && opts.history.length)) { ttFlag.fill(0); ttGeoKey = gk; }
       this.deadline = Date.now() + (opts.timeMs ?? 2000);
       this.nodes = 0;
       this.maxNodes = opts.maxNodes ?? Infinity;
@@ -321,6 +322,7 @@
       for (let i = 0; i < 128; i++) this.scoreBuf.push(new Int32Array(160));
       this.killers = new Int32Array(256).fill(-1);
       this.historyTbl = new Int32Array(32 * 32);
+      this.repHits = 0;
     }
 
     tick() {
@@ -328,10 +330,12 @@
       if (this.nodes > this.maxNodes) throw new Abort();
     }
 
-    isRepetition() {
+    // 지금 국면이 기보·탐색 경로에 이미 몇 번 나왔는지 (지금 것은 빼고)
+    repeats() {
       const lo = this.bd.lo, hi = this.bd.hi, n = this.hLo.length;
-      for (let i = n - 2; i >= 0; i -= 2) if (this.hLo[i] === lo && this.hHi[i] === hi) return true;
-      return false;
+      let c = 0;
+      for (let i = n - 2; i >= 0; i -= 2) if (this.hLo[i] === lo && this.hHi[i] === hi) c++;
+      return c;
     }
 
     // 노드 진입 시 승패 판정. 결정되면 점수, 아니면 NONE.
@@ -342,7 +346,14 @@
       if (bd.g.col(bd.leader[side]) === bd.g.goal(side)) return WIN - ply;
       if (bd.attacked(bd.leader[enemy], side)) return WIN - (ply + 1);
       if (bd.g.col(bd.leader[enemy]) === bd.g.goal(enemy)) return -(WIN - ply);
-      if (ply > 0 && this.isRepetition()) return 0;
+      if (ply > 0) {
+        const c = this.repeats();
+        // 같은 상황 반복: 3회째가 되면 내(파랑)가 진다 (게임 규칙) → 실제 패배와 같게 친다.
+        // 2회째는 아직 끝나지 않았으므로 계속 읽는다 (상대가 반복을 강요할 수 있는지 끝까지 본다).
+        // 어느 쪽이든 점수가 지나온 길에 따라 달라지므로 치환표에 점수로 저장하지 않게 표시한다
+        if (c > 0) this.repHits++;
+        if (c >= 2) return side === 0 ? -(WIN - ply) : WIN - ply;
+      }
       if (allowShortcut && bd.safeTry() >= 0) return WIN - (ply + 1);
       return NONE;
     }
@@ -416,7 +427,7 @@
           if (f === 1 || (f === 2 && s >= beta) || (f === 3 && s <= alpha)) return s;
         }
       }
-      const alpha0 = alpha;
+      const alpha0 = alpha, rep0 = this.repHits;
       const moves = this.moveBuf[ply], scores = this.scoreBuf[ply];
       const n = bd.gen(moves, 0);
       if (n === 0) return -(WIN - ply);
@@ -444,7 +455,8 @@
       }
       let st = best;
       if (st > MATE_BOUND) st += ply; else if (st < -MATE_BOUND) st -= ply;
-      ttKey[idx] = bd.hi; ttScore[idx] = st; ttMove[idx] = bm; ttDepth[idx] = depth;
+      // 아래에서 반복을 만났으면 점수는 이 경로에서만 맞으므로 수 순서용으로만 남긴다 (깊이 0 = 점수로는 안 씀)
+      ttKey[idx] = bd.hi; ttScore[idx] = st; ttMove[idx] = bm; ttDepth[idx] = this.repHits === rep0 ? depth : 0;
       ttFlag[idx] = best <= alpha0 ? 3 : best >= beta ? 2 : 1;
       return best;
     }
@@ -558,7 +570,7 @@
       const plies = WIN - -s, theirs = Math.ceil(plies / 2);
       return `강제 패배 — 상대가 최선이면 상대 ${theirs}수 안에 짐 (가장 오래 버티는 수)`;
     }
-    if (s === 0) return '확정 승패는 아직 못 찾음 — 균형 (반복 무승부로 흐를 수 있음)';
+    if (s === 0) return '확정 승패는 아직 못 찾음 — 균형';
     const adv = s > 0 ? '유리' : '불리';
     const mag = Math.abs(s);
     const deg = mag < 15 ? '약간 ' : mag < 40 ? '' : '크게 ';
@@ -590,7 +602,7 @@
     if (enemyOnGoal && !canCapture) return { over: true, winner: enemy, text: `${who(enemy)} 승리 — TRY 성공 (리더가 목표 열에서 살아남음)` };
     let count = 1;
     for (const h of history) if (h[0] === bd.lo && h[1] === bd.hi) count++;
-    if (count >= 3) return { over: true, winner: -1, text: '무승부 — 같은 상황 3회 반복' };
+    if (count >= 3) return { over: true, winner: 1, text: '상대 승리 — 같은 상황 3회 반복 (반복하면 내가 짐)' };
     const notes = [];
     if (canCapture) notes.push(side === 0 ? '상대 리더를 바로 잡을 수 있음!' : '상대가 내 리더를 바로 잡을 수 있음!');
     if (enemyOnGoal) notes.push(enemy === 0 ? '내 리더 TRY 중 — 상대가 잡지 못하면 승리' : '상대 리더 TRY 중 — 지금 잡지 못하면 패배');

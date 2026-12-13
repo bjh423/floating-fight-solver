@@ -408,7 +408,9 @@
     }
     let board = rec.board, hand = null;
     const worst = Math.min(...rec.conf);
-    if (worst < 0.55) {
+    // 애매한 칸이 있거나, 같은 말이 3개 이상 읽혔으면(한 종류는 판+손 합쳐 2개뿐) 다시 따져 본다
+    const over = E.HAND_TYPES.some((t) => board.filter((v) => v && (E.kind(v) === E.GOLD ? E.TURTLE : E.kind(v)) === t).length > 2);
+    if (worst < 0.55 || over) {
       // 아는 시작 배치와 거의 같으면 그 배치로 본다
       const list = (presets || []).filter((p) => p.rows === rec.rows && p.cols === rec.cols);
       const pm = R.matchPreset(rec, list.map((p, id) => ({ id, board: p.board })));

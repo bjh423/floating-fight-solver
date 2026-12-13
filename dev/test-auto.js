@@ -110,6 +110,15 @@ for (const [f, old, now] of [
   const w = A.resolve(rec, hs, { before: p, after: E.fromCode(now) }, []);
   ok(w.how === 'wait', f + ' 내 수를 둔 직후의 판이면 기다림 ' + w.how);
 }
+// 1-3f) 확신 56%인 칸 때문에 거북이가 3개로 읽혀 '손에 든 동료를 확인하지 못했어요'만 되풀이하던 첫 화면
+{
+  const img = loadImage(path.join(__dirname, 'samples/run-124637.png'));
+  if (!img) console.log('(건너뜀) run-124637.png');
+  else for (const presets of [[], [E.fromCode('4x4:..t./Lt../W.l./d..w:D:-:0')]]) {
+    const z = A.resolve(R.recognize(img, R.DEFAULT_CALIB['4x4'], 4, 4, []), A.scanHands(img, A.gameFrame(img)), null, presets);
+    ok(z.pos && E.toCode(z.pos) === '4x4:..t./Lt../W.l./d..w:D:-:0', `말 개수가 안 맞는 첫 화면 (프리셋 ${presets.length}개) → ${z.pos ? E.toCode(z.pos) : z.why}`);
+  }
+}
 // 1-4) 판 위치 자동 찾기: 이미 아는 화면들에서 정답과 비교
 for (const [file, q, rows] of [['real-3x4-a.webp', R.DEFAULT_CALIB['3x4'].quad, 3], ['real-3x4-select.png', A.SELECT_QUAD['3x4'], 3], ['real-4x4-a.png', R.DEFAULT_CALIB['4x4'].quad, 4]]) {
   const img = loadImage(path.join(__dirname, 'samples', file));
